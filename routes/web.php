@@ -1,18 +1,19 @@
-
 <?php
 
+use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\DashboardController;
 use App\Http\Controllers\Web\EmployeeController;
+use App\Http\Middleware\ActiveAccount;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('login'));
 
 Route::middleware('guest')->group(function () {
-    Route::get('/login', [\App\Http\Controllers\Web\AuthController::class, 'show'])->name('login');
-    Route::post('/login', [\App\Http\Controllers\Web\AuthController::class, 'login'])->name('login.submit');
+    Route::get('/login', [AuthController::class, 'show'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
 });
 
-Route::post('/logout', [\App\Http\Controllers\Web\AuthController::class, 'logout'])
+Route::post('/logout', [AuthController::class, 'logout'])
     ->middleware('auth')->name('logout');
 
 // Temporary session diagnostic — outside auth middleware
@@ -26,9 +27,9 @@ Route::get('/session-check', function () {
     ]);
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', ActiveAccount::class])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])
         ->name('dashboard');
 
-    Route::resource('employees', EmployeeController::class);
+    Route::resource('employees', EmployeeController::class)->except('show')->middleware('can:manage-directory');
 });

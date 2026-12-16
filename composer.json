@@ -3,12 +3,17 @@
   "name": "unolo-clone/field-force-management",
   "type": "project",
   "description": "Field force management platform built with Laravel",
-  "keywords": ["laravel", "field-force", "workforce-management"],
+  "keywords": [
+    "laravel",
+    "field-force",
+    "workforce-management"
+  ],
   "license": "MIT",
   "require": {
     "php": "^8.2",
     "laravel/framework": "^12.0",
-    "laravel/sanctum": "^4.0"
+    "laravel/sanctum": "^4.0",
+    "brick/math": "^0.14.8"
   },
   "require-dev": {
     "fakerphp/faker": "^1.23",
@@ -21,26 +26,44 @@
   },
   "autoload": {
     "psr-4": {
-        "App\\": "app/",
-        "Database\\Factories\\": "database/factories/",
-        "Database\\Seeders\\": "database/seeders/"
+      "App\\": "app/",
+      "Database\\Factories\\": "database/factories/",
+      "Database\\Seeders\\": "database/seeders/"
     }
-},
+  },
   "scripts": {
     "setup": [
-      "composer install",
-      "@php -r \"file_exists('.env') || copy('.env.example', '.env');\"",
-      "@php artisan key:generate",
-      "@php artisan migrate --force"
+      "@php scripts/setup.php",
+      "@php artisan migrate"
     ],
     "dev": [
-      "Composer\\\\Config::disableProcessTimeout",
-      "npx concurrently -c \"#93c5fd,#c4b5fd,#fdba74\" \"php artisan serve\" \"php artisan queue:listen --tries=1\" \"npm run dev\" --names=server,queue,vite"
+      "Composer\\Config::disableProcessTimeout",
+      "@php artisan serve"
     ],
-    "test": ["@php artisan config:clear", "@php artisan test"]
+    "test": [
+      "@php artisan config:clear",
+      "@php vendor/bin/phpunit"
+    ],
+    "post-autoload-dump": [
+      "@php scripts/directories.php"
+    ]
   },
-  "extra": {"laravel": {"dont-discover": []}},
-  "config": {"optimize-autoloader": true, "preferred-install": "dist", "sort-packages": true, "allow-plugins": {"php-http/discovery": true}},
+  "extra": {
+    "laravel": {
+      "dont-discover": []
+    }
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "preferred-install": "dist",
+    "sort-packages": true,
+    "allow-plugins": {
+      "php-http/discovery": true
+    },
+    "platform": {
+      "php": "8.2.0"
+    }
+  },
   "minimum-stability": "stable",
   "prefer-stable": true
 }

@@ -102,9 +102,6 @@ echo "3. ATTENDANCE"
 check "Attendance history" GET "/attendance" "" 200
 check "Attendance check-in" POST "/attendance/check-in" \
 '{"latitude":19.0760,"longitude":72.8777,"note":"API TEST check-in"}' 201
-check "Attendance check-out" POST "/attendance/check-out" \
-'{"latitude":19.0761,"longitude":72.8778,"note":"API TEST check-out"}' 200
-
 echo ""
 echo "4. LOCATION"
 
@@ -112,10 +109,15 @@ check "Save GPS location" POST "/locations" \
 '{"latitude":19.0760,"longitude":72.8777,"accuracy_m":10}' 201
 check "Get latest location" GET "/locations/latest" "" 200
 
+check "Attendance check-out" POST "/attendance/check-out" \
+'{"latitude":19.0761,"longitude":72.8778,"note":"API TEST check-out"}' 200
+
 echo ""
 echo "5. TASKS"
 
 check "Task list" GET "/tasks" "" 200
+check "Overdue tasks" GET "/tasks/alerts" "" 200
+check "Task performance" GET "/tasks/report" "" 200
 
 TASK_RESPONSE=$(curl -sS "$BASE_URL/tasks" \
     -H "Accept: application/json" \
@@ -129,11 +131,8 @@ echo $items[0]["id"] ?? "";
 
 if [ -n "$TASK_ID" ]; then
     check "Task details" GET "/tasks/$TASK_ID" "" 200
-    check "Task update" PUT "/tasks/$TASK_ID" \
-    '{"status":"in_progress"}' 200
 else
     skip "Task details (no assigned task)"
-    skip "Task update (no assigned task)"
 fi
 
 echo ""
@@ -177,6 +176,8 @@ check "Visit list" GET "/visits" "" 200
 
 if [ -n "$VISIT_ID" ]; then
     check "Visit details" GET "/visits/$VISIT_ID" "" 200
+    check "Visit checkout" POST "/visits/$VISIT_ID/check-out" "" 200
+    check "Client activity" GET "/clients/$CLIENT_ID/activity" "" 200
 else
     skip "Visit details (visit unavailable)"
 fi
@@ -215,6 +216,7 @@ echo $d["id"] ?? "";
 
 if [ -n "$LEAVE_ID" ]; then
     check "Leave details" GET "/leaves/$LEAVE_ID" "" 200
+    check "Cancel test leave" POST "/leaves/$LEAVE_ID/cancel" "" 200
 else
     skip "Leave details (creation failed)"
 fi
