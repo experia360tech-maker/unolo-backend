@@ -38,6 +38,33 @@
       "description": "Select the Unolo Local environment. Run this folder for login and read-only checks. The full runner stops here unless runDemo is true. Login creates a session. Use Logout when finished.",
       "item": [
         {
+          "name": "API health",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/health",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"API and database ready\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.equal(\"ok\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Login as admin",
           "request": {
             "method": "POST",
@@ -1038,7 +1065,7 @@
             "description": "Use the admin session. ",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Outlet {{runId}}\",\n  \"latitude\": 19.076,\n  \"longitude\": 72.8777,\n  \"radius_m\": 100\n}",
+              "raw": "{\n  \"name\": \"Outlet {{runId}}\",\n  \"latitude\": 19.076,\n  \"longitude\": 72.8777,\n  \"radius_m\": 100,\n  \"site_type\": \"customer\",\n  \"site_group\": \"West\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1062,6 +1089,50 @@
             }
           ],
           "response": []
+        },
+        {
+          "name": "Update customer site radius",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/locations/geofences/{{fenceId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "type": "string",
+                  "key": "token",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"radius_m\": 150\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Updated radius\", () => pm.expect(Number(pm.response.json().radius_m)).to.equal(150));"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "List geofences",
@@ -1499,6 +1570,41 @@
             }
           ],
           "response": []
+        },
+        {
+          "name": "Review employee site stays",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/locations/site-stays?geofence_id={{fenceId}}&user_id={{employeeId}}&site_group=West",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "type": "string",
+                  "key": "token",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Stay ended on checkout\", () => pm.expect(pm.response.json().data[0].end_reason).to.equal(\"checkout\"));"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Attendance history",
@@ -3820,6 +3926,1099 @@
       ]
     },
     {
+      "name": "05B • Beat planning and route progress",
+      "item": [
+        {
+          "name": "Create second mapped customer",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/clients",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"West Outlet\",\n  \"owner_id\": \"{{employeeId}}\",\n  \"latitude\": 19.08,\n  \"longitude\": 72.88\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"beatClientId\", String(pm.response.json().id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign weekly beat",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/beats",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mumbai shops\",\n  \"user_id\": \"{{employeeId}}\",\n  \"work_date\": \"{{today}}\",\n  \"client_ids\": [\n    \"{{clientId}}\",\n    \"{{beatClientId}}\"\n  ],\n  \"repeat\": \"weekly\",\n  \"occurrences\": 2,\n  \"optimize\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const routes = pm.response.json().data;",
+                  "pm.environment.set(\"beatId\", String(routes[0].id));",
+                  "pm.environment.set(\"futureBeatId\", String(routes[1].id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My daily schedule",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/beats?work_date={{today}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "View ordered stops",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/beats/{{beatId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check in at first beat stop",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/visits",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_id\": \"{{clientId}}\",\n  \"beat_id\": \"{{beatId}}\",\n  \"latitude\": 19.076,\n  \"longitude\": 72.8777\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"beatVisitId\", String(pm.response.json().id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check out at first beat stop",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/visits/{{beatVisitId}}/check-out",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"outcome\": \"Visited\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Review route progress",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/beats/{{beatId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"One completed stop\", () => pm.expect(pm.response.json().completed_count).to.equal(1));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel next occurrence",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/beats/{{futureBeatId}}/cancel",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05C • Sales and orders",
+      "item": [
+        {
+          "name": "Create product category",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/product-categories",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tea {{runId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"salesCategoryId\", String(pm.response.json().id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rename category",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/product-categories/{{salesCategoryId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Drinks {{runId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List product categories",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/product-categories",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add product",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/products",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Tea\",\n  \"sku\": \"T-{{runId}}\",\n  \"category_id\": \"{{salesCategoryId}}\",\n  \"price_paise\": 5000,\n  \"max_discount_percent\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"salesProductId\", String(pm.response.json().id));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change product price",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/products/{{salesProductId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price_paise\": 6000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Browse category",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/products?category_id={{salesCategoryId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Book customer order",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/orders",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_id\": \"{{clientId}}\",\n  \"reference\": \"ORD-{{runId}}\",\n  \"items\": [\n    {\n      \"product_id\": \"{{salesProductId}}\",\n      \"quantity\": 2,\n      \"discount_percent\": 10\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"salesOrderId\", String(pm.response.json().id));",
+                  "pm.test(\"Check sales result\", () => pm.expect(Number(pm.response.json().total_paise)).to.equal(10800));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Customer order history",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/orders?client_id={{clientId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record partial payment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/orders/{{salesOrderId}}/payments",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"cash\",\n  \"reference\": \"P1-{{runId}}\",\n  \"amount_paise\": 5000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Check sales result\", () => pm.expect(pm.response.json().order.payment_status).to.equal(\"partial\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record remaining payment",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/orders/{{salesOrderId}}/payments",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"cash\",\n  \"reference\": \"P2-{{runId}}\",\n  \"amount_paise\": 5800\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Check sales result\", () => pm.expect(pm.response.json().order.payment_status).to.equal(\"paid\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Review paid order",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/orders/{{salesOrderId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Check sales result\", () => pm.expect(pm.response.json().payments.length).to.equal(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daily employee sales",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/reports/sales?from={{today}}&to={{today}}&user_id={{employeeId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Check sales result\", () => pm.expect(Number(pm.response.json().totals.paid_paise)).to.be.at.least(10800));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05D • Targets and performance",
+      "item": [
+        {
+          "name": "Assign employee goals",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/targets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"period\": \"weekly\",\n  \"date\": \"{{today}}\",\n  \"user_id\": \"{{employeeId}}\",\n  \"sales_paise\": 10000,\n  \"collections_paise\": 10000,\n  \"visits\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revise visit goal",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/targets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"period\": \"weekly\",\n  \"date\": \"{{today}}\",\n  \"user_id\": \"{{employeeId}}\",\n  \"visits\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My weekly progress",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/targets?period=weekly&date={{today}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{employeeToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Progress matches the sales demo\", () => pm.expect(pm.response.json().results.data[0].sales_paise.achievement_percent).to.equal(108));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Compare visible employees",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/targets?period=weekly&date={{today}}&team_id={{teamId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Set team goals",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/targets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"period\": \"weekly\",\n  \"date\": \"{{today}}\",\n  \"team_id\": \"{{teamId}}\",\n  \"collections_paise\": 10800,\n  \"visits\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Team achievement",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/targets?period=weekly&date={{today}}&scope=teams&team_id={{teamId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{adminToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Progress matches the sales demo\", () => pm.expect(pm.response.json().results.data[0].collections_paise.achievement_percent).to.equal(100));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clear employee visit goal",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/targets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"period\": \"weekly\",\n  \"date\": \"{{today}}\",\n  \"user_id\": \"{{employeeId}}\",\n  \"visits\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "06 • Expenses and conveyance",
       "description": "Creating the first policy restricts company claims to configured categories.",
       "item": [
@@ -4351,6 +5550,49 @@
       "description": "",
       "item": [
         {
+          "name": "Set daily goals for dashboard checks",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/targets",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "type": "string",
+                  "value": "{{managerToken}}"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"period\": \"daily\",\n  \"date\": \"{{today}}\",\n  \"user_id\": \"{{employeeId}}\",\n  \"sales_paise\": 10000,\n  \"collections_paise\": 10000,\n  \"visits\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Employee dashboard",
           "request": {
             "method": "GET",
@@ -4395,6 +5637,7 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
                   "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "pm.test(\"Daily sales achievement\", () => pm.expect(pm.response.json().daily.targets.sales_paise.achievement_percent).to.equal(108));",
                   "}"
                 ]
               }
@@ -4447,6 +5690,7 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
                   "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "pm.test(\"Team collections include both receipts\", () => pm.expect(pm.response.json().daily.collections_paise).to.be.at.least(10800));",
                   "}"
                 ]
               }
@@ -4504,6 +5748,7 @@
                 "exec": [
                   "pm.test(\"HTTP 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
                   "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "pm.test(\"Employee sales and collections\", () => { const row = pm.response.json().data.find(x => String(x.user_id) === pm.environment.get(\"employeeId\")); pm.expect(row.sales_paise).to.equal(10800); pm.expect(row.collections_paise).to.equal(5000); });",
                   "}"
                 ]
               }
@@ -4566,6 +5811,7 @@
                   "pm.test(\"HTTP 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
                   "if (pm.response.code >= 200 && pm.response.code < 300) {",
                   "pm.test(\"Export content\",()=>pm.expect(pm.response.text()).to.include(\"from,to,user_id\"));",
+                  "pm.test(\"Sales columns\", () => pm.expect(pm.response.text()).to.include(\"sales_target_paise,sales_achievement_percent\"));",
                   "}"
                 ]
               }
@@ -4628,6 +5874,7 @@
                   "pm.test(\"HTTP 200\", function () { pm.expect(pm.response.code).to.be.oneOf([200]); });",
                   "if (pm.response.code >= 200 && pm.response.code < 300) {",
                   "pm.test(\"Export content\",()=>pm.expect(pm.response.text()).to.include(\"<Workbook\"));",
+                  "pm.test(\"Collection columns\", () => pm.expect(pm.response.text()).to.include(\"collections_achievement_percent\"));",
                   "}"
                 ]
               }

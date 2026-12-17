@@ -13,9 +13,9 @@ use Illuminate\Support\Collection;
 
 class EmployeeReport
 {
-    public const COLUMNS = ['user_id', 'name', 'active', 'attendance_status', 'present_days', 'absent_days', 'leave_days', 'scheduled_days', 'unscheduled_days', 'full_days', 'half_days', 'late_days', 'early_days', 'worked_minutes', 'tasks_total', 'tasks_pending', 'tasks_in_progress', 'tasks_completed', 'tasks_cancelled', 'tasks_overdue', 'tasks_on_time', 'tasks_late', 'completion_percent', 'gps_samples', 'distance_m', 'last_ping_utc', 'visits', 'customers_visited', 'expense_count', 'expense_total', 'expense_pending', 'expense_approved', 'expense_rejected'];
+    public const COLUMNS = ['user_id', 'name', 'active', 'attendance_status', 'present_days', 'absent_days', 'leave_days', 'scheduled_days', 'unscheduled_days', 'full_days', 'half_days', 'late_days', 'early_days', 'worked_minutes', 'tasks_total', 'tasks_pending', 'tasks_in_progress', 'tasks_completed', 'tasks_cancelled', 'tasks_overdue', 'tasks_on_time', 'tasks_late', 'completion_percent', 'gps_samples', 'distance_m', 'last_ping_utc', 'visits', 'customers_visited', 'expense_count', 'expense_total', 'expense_pending', 'expense_approved', 'expense_rejected', ...SalesPerformance::COLUMNS];
 
-    public function __construct(private AttendanceSummary $attendance) {}
+    public function __construct(private AttendanceSummary $attendance, private SalesPerformance $sales) {}
 
     public function rows(Collection $users, string $from, string $to): Collection
     {
@@ -32,13 +32,14 @@ class EmployeeReport
         $visits = Visit::whereIn('user_id', $ids)->where('check_in_at', '>=', $start)->where('check_in_at', '<', $end)
             ->whereHas('client', fn ($q) => $q->whereIn('owner_id', User::where('company_id', $users->first()->company_id)->select('id')))
             ->selectRaw('user_id, count(*) as visits, count(distinct client_id) as customers')->groupBy('user_id')->get()->keyBy('user_id');
+        $sales = $this->sales->rows($ids, $start, $end, $from, $to, $visits);
         $expenses = Expense::whereIn('user_id', $ids)->whereDate('expense_date', '>=', $from)->whereDate('expense_date', '<=', $to)
             ->selectRaw("user_id, count(*) as claims, sum(amount) as claimed,
  sum(case when status='approved' then amount else 0 end) as approved,
  sum(case when status='pending' then amount else 0 end) as pending,
  sum(case when status='rejected' then amount else 0 end) as rejected")->groupBy('user_id')->get()->keyBy('user_id');
 
-        return $users->map(function ($user) use ($days, $tasks, $travel, $visits, $expenses) {
+        return $users->map(function ($user) use ($days, $tasks, $travel, $visits, $expenses, $sales) {
             $id = $user->id;
             $daily = collect($days[$id]);
             $statuses = $daily->countBy('status');
@@ -65,7 +66,7 @@ class EmployeeReport
                 'visits' => (int) $visit?->visits, 'customers_visited' => (int) $visit?->customers,
                 'expense_count' => (int) $expense?->claims, 'expense_total' => round((float) $expense?->claimed, 2),
                 'expense_pending' => round((float) $expense?->pending,2), 'expense_approved' => round((float) $expense?->approved,2), 'expense_rejected' => round((float) $expense?->rejected,2),
-            ];
+            ] + $sales->get($id);
         });
     }
 }

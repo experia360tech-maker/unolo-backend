@@ -10,7 +10,7 @@
 
 ## Runner options
 
-**Quick check, recommended first.** Run the collection from the beginning with `runDemo=false`. It signs in and performs four GET requests. No company records are edited. The login creates a bearer session. If the runner does not retain environment changes, send Login as admin manually before further requests.
+**Quick check, recommended first.** Run the collection from the beginning with `runDemo=false`. It checks API health, signs in and performs four more GET requests. No company records are edited. The login creates a bearer session. If the runner does not retain environment changes, send Login as admin manually before further requests.
 
 **Full demo, disposable test database only.** Set the local value of `runDemo` to the text `true`. Use a fresh database with the demo admin seeded. Run the entire collection in its original order for one iteration. The sequence creates a manager, employees, and linked records, runs approvals, downloads reports, then signs out. It keeps sample accounts, policies, submissions and history. Creating the first leave or expense policy restricts allowed categories for the whole company. Use a separate copy of the environment for this run. Reset `runDemo` to `false` afterwards, especially if interrupted.
 
@@ -18,18 +18,21 @@
 
 ## Coverage
 
-103 requests cover all 83 registered API routes, including both PUT and PATCH where supported.
+134 requests cover all 103 registered API routes, including both PUT and PATCH where supported.
 
 | Folder | Contents |
 | --- | --- |
-| 00 | Admin login, profile, company, directory and dashboard |
+| 00 | Public API health, admin login, profile, company, directory and dashboard |
 | 01 | Team setup, test users, role logins, updates and import |
-| 02 | Shift, geofence, attendance, GPS, travel and correction review |
+| 02 | Site grouping, radius changes, stay history, shifts, attendance, GPS, travel and correction review |
 | 03 | Leave policies, balances, calendar and two-step review |
 | 04 | Task assignment, bulk creation, OTP, GPS completion and reports |
 | 05 | Customer profiles, map, visit planning, visits and follow-ups |
+| 05B | Assign weekly beats, check in, view progress and cancel a future route using the customer from 05 |
+| 05C | Catalog, discounted customer order, partial and final payments, employee sales report using the customer from 05 |
+| 05D | Weekly targets, employee comparisons and team achievement using sales from 05C. Team cleanup in 08 also removes the demo team target. |
 | 06 | Vehicle rates, expense submission, approvals and totals |
-| 07 | Employee and manager dashboards, performance, CSV and Excel XML |
+| 07 | Daily goals, dashboard sales, collections, employee performance and CSV and Excel XML checks using 05C sales |
 | 08 | Demo record cleanup and per-role logout |
 | 09 | Manual role login, FCM registration, uploads, protected downloads and scheduled report |
 | 10 | Manual company name and GPS interval settings |

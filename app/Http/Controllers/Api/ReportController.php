@@ -8,6 +8,7 @@ use App\Models\LocationPing;
 use App\Models\Task;
 use App\Services\EmployeeReport;
 use App\Services\ReportDownload;
+use App\Services\SalesPerformance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -51,16 +52,30 @@ class ReportController
         $backlog = Task::whereIn('assigned_to', clone $ids)->open();
         $current = ['working' => (clone $working)->distinct()->count('user_id'), 'live_locations' => $live,
             'open_tasks' => (clone $backlog)->count(), 'overdue_tasks' => $backlog->where('due_at', '<', now())->count()];
-        $metrics = ['present_days', 'absent_days', 'leave_days', 'scheduled_days', 'unscheduled_days', 'late_days', 'early_days', 'worked_minutes', 'tasks_total', 'tasks_pending', 'tasks_in_progress', 'tasks_completed', 'tasks_cancelled', 'tasks_overdue', 'visits', 'distance_m', 'expense_count', 'expense_total', 'expense_pending', 'expense_approved', 'expense_rejected'];
+        $metrics = ['present_days', 'absent_days', 'leave_days', 'scheduled_days', 'unscheduled_days', 'late_days', 'early_days', 'worked_minutes', 'tasks_total', 'tasks_pending', 'tasks_in_progress', 'tasks_completed', 'tasks_cancelled', 'tasks_overdue', 'visits', 'distance_m', 'expense_count', 'expense_total', 'expense_pending', 'expense_approved', 'expense_rejected', ...SalesPerformance::TOTALS];
         $totals = array_fill_keys($metrics, 0);
+        $goals = [];
+        foreach (SalesPerformance::GOALS as $metric => $_) {
+            $goals[$metric] = ['employees' => 0, 'target' => 0, 'actual' => 0];
+        }
         $count = 0;
-        $active->chunkById(100, function ($users) use (&$totals, &$count, $metrics, $date) {
+        $active->chunkById(100, function ($users) use (&$totals, &$goals, &$count, $metrics, $date) {
             $count += $users->count();
             $rows = $this->report->rows($users, $date, $date);
             foreach ($metrics as $key) {
                 $totals[$key] += $rows->sum($key);
             }
+            foreach (SalesPerformance::GOALS as $metric => [$target]) {
+                $assigned = $rows->whereNotNull($target);
+                $goals[$metric]['employees'] += $assigned->count();
+                $goals[$metric]['target'] += $assigned->sum($target);
+                $goals[$metric]['actual'] += $assigned->sum($metric);
+            }
         });
+        foreach ($goals as $metric => $goal) {
+            $goals[$metric]['achievement_percent'] = $goal['target'] ? round(100 * $goal['actual'] / $goal['target'], 2) : null;
+        }
+        $totals['targets'] = $goals;
         foreach ($totals as $key => $value) {
             if (is_float($value)) {
                 $totals[$key] = round($value, 2);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\Beat;
 use App\Models\Client;
 use App\Models\ClientPlan;
 use App\Models\LocationPing;
@@ -34,12 +35,20 @@ class VisitController
 
     public function store(Request $r)
     {
-        $data = $r->validate(['client_id' => 'required|integer|min:1', 'plan_id' => 'nullable|integer|min:1', 'latitude' => 'nullable|required_with:longitude|numeric|between:-90,90', 'longitude' => 'nullable|required_with:latitude|numeric|between:-180,180', 'notes' => 'nullable|string|max:5000', 'outcome' => 'nullable|string|max:2000', 'photo' => 'nullable|file|image|mimes:jpg,jpeg,png|max:5120']);
+        $data = $r->validate(['beat_id' => 'nullable|integer|min:1', 'client_id' => 'required|integer|min:1', 'plan_id' => 'nullable|integer|min:1', 'latitude' => 'nullable|required_with:longitude|numeric|between:-90,90', 'longitude' => 'nullable|required_with:latitude|numeric|between:-180,180', 'notes' => 'nullable|string|max:5000', 'outcome' => 'nullable|string|max:2000', 'photo' => 'nullable|file|image|mimes:jpg,jpeg,png|max:5120']);
         $path = null;
         try {
             return DB::transaction(function () use ($r, $data, &$path) {
                 $actor = $r->user();
                 $client = Client::visibleTo($actor)->lockForUpdate()->findOrFail($data['client_id']);
+                $stop = null;
+                if (isset($data['beat_id'])) {
+                    $beat = Beat::where('user_id', $actor->id)->lockForUpdate()->findOrFail($data['beat_id']);
+                    abort_if($beat->cancelled_at || $beat->work_date !== now(Beat::ZONE)->toDateString(), 409, 'Route is not active today.');
+                    $stop = $beat->stops()->where('client_id', $client->id)->lockForUpdate()->firstOrFail();
+                    abort_if($stop->visit_id, 409, 'Stop already completed.');
+                }
+                unset($data['beat_id']);
                 $visit = new Visit($data + ['user_id' => $actor->id, 'check_in_at' => now()]);
                 if (isset($data['latitude'],$data['longitude'],$client->latitude,$client->longitude)) {
                     $distance = (new LocationPing($data))->distanceTo($client);
@@ -63,6 +72,10 @@ class VisitController
                     $visit->photo_path = $path;
                 }
                 $visit->save();
+                if ($stop) {
+                    $stop->visit_id = $visit->id;
+                    $stop->save();
+                }
                 $client->activity($actor, 'visit_checked_in', $visit->id);
 
                 return response()->json($visit->refresh(), 201);

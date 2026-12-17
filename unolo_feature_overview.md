@@ -12,6 +12,8 @@
 
 ## Backend delivery plan
 
+Public API health added 2026-12-17 on the working tree based on 4e39d77. GET /api/v1/health checks database connectivity. Two focused tests passed with six assertions, including a simulated database failure. All 58 tests passed with 818 assertions. Local cURL returned 200 against in-memory SQLite. Deployment checks remain pending.
+
 Work on one module at a time. The phases in section 15 group related features for planning. Each module needs its own tests, frontend API guide and user acceptance before the next begins.
 
 **Module 1 — Employee and Team Management** was accepted on 2026-12-16.
@@ -30,7 +32,7 @@ Local testing used PHP 8.2 with temporary compatible Symfony and Pint versions. 
 
 The migration groups existing accounts into one default company. Review that mapping before deployment. Company provisioning is outside this API. Department and designation are profile text fields. Each profile has one optional team and one optional reporting manager. Other modules still need company isolation review before multi-company rollout.
 
-Sections 7 and 9–11 remain queued for review. Section 13 covers only the selected push alerts. Module 12 was prioritized for submission. Existing partial APIs do not count as completed modules.
+Section 7 was accepted on 2026-12-17. Section 9 awaits acceptance. Section 10 awaits acceptance. Section 13 covers only the selected push alerts. Module 12 was prioritized for submission. Existing partial APIs do not count as completed modules.
 
 For each module, record the tested revision, test results, unresolved issues and acceptance date. Follow the repository's `agent.md` and maintain `FRONTEND_API.md` alongside the API.
 
@@ -128,6 +130,10 @@ Existing customers default to the creator as owner. Plans use the customer owner
 
 ## 7. Beat Planning and Route Management
 
+**Module 7 accepted on 2026-12-17.** Tested 2026-12-17 on the working tree based on 4e39d77 with disposable SQLite. Four focused tests passed with 49 assertions. All 42 regression tests passed with 600 assertions. All 18 HTTP checks passed, including check-in and cancellation. Migration rollback and reapplication passed. See the [beat planning API guide](FRONTEND_API.md#module-7--beat-planning-and-route-management).
+
+Apply the beats migration before use. Verify on the deployment database before release. Routes use India dates and mapped customers owned by the assigned employee. Nearest-stop ordering and check-in distances use straight lines. Daily GPS totals include other travel. Postman folder 05B awaits a full runner check.
+
 -   Create daily beat plans
 -   Assign routes to field employees
 -   Add multiple customer locations to a route
@@ -155,6 +161,10 @@ Apply the expense policy migration before use. Category policies are opt-in unti
 
 ## 9. Sales and Order Management
 
+**Module 9 implemented, awaiting user testing and acceptance.** Tested 2026-12-17 on the working tree based on 4e39d77 using disposable SQLite. Four focused tests passed with 70 assertions. All 50 regression tests passed with 722 assertions. All 23 HTTP checks passed. Migration rollback and reapplication passed. See the [sales API guide](FRONTEND_API.md#module-9--sales-and-order-management).
+
+Apply the sales migration before testing. INR prices use integer paise. Sales credit goes to the customer owner. Payment records track collections without processing funds. Reports select orders by India booking dates and show current payments. Deployment database and full Postman runner verification remain pending.
+
 -   Product and category management
 -   Product pricing
 -   Customer order booking
@@ -167,6 +177,10 @@ Apply the expense policy migration before use. Category policies are opt-in unti
 
 ## 10. Target and Performance Management
 
+**Module 10 implemented, awaiting user testing and acceptance.** Tested 2026-12-17 on the working tree based on 4e39d77 with disposable SQLite. Four focused tests passed with 48 assertions. All 54 regression tests passed with 770 assertions. All 14 target and 23 sales HTTP checks passed. Migration rollback and reapplication passed. See the [targets API guide](FRONTEND_API.md#module-10--target-and-performance-management).
+
+Apply the performance targets migration after sales. Team summaries use current membership, including for past periods. Deleting a team removes its targets. Collections use payment dates and collector IDs. Full Postman runner and deployment database checks remain pending.
+
 -   Set employee and team targets
 -   Daily, weekly, and monthly targets
 -   Sales, visit, and collection targets
@@ -175,6 +189,10 @@ Apply the expense policy migration before use. Category policies are opt-in unti
 -   Team performance summaries
 
 ## 11. Sites and Geofencing
+
+**Module 11 implemented, awaiting user testing and acceptance.** Tested 2026-12-17 with disposable SQLite on the working tree based on 4e39d77. Four site tests passed with 52 assertions. All 46 regression tests passed with 652 assertions. All 17 HTTP checks passed, including site updates and history after deletion. Migration rollback and reapplication passed. See the [site API guide](FRONTEND_API.md#module-11--sites-and-geofencing).
+
+Apply the site tracking migration. Site groups use shared labels. Scheduled attendance uses saved shift boundaries. Unscheduled punches remain unrestricted. Stay estimates begin with new GPS samples and cannot detect crossings between samples. Deployment database verification and the full Postman runner remain pending.
 
 -   Manage office, warehouse, and customer sites
 -   Group sites by location or business unit
@@ -187,7 +205,9 @@ Apply the expense policy migration before use. Category policies are opt-in unti
 
 **Core reports accepted on 2026-12-16.** Tested on 2026-12-16 on the working tree based on af8cbd5 using disposable SQLite. Five focused tests passed with 58 assertions. All 26 regression tests passed with 372 assertions. The 16 HTTP checks included both export formats. See [dashboard integration guide](FRONTEND_API.md#module-12--dashboard-and-reports).
 
-Uses existing attendance, GPS, tasks, CRM and expense data. Sales, order and target data are unavailable until modules 9 and 10 are implemented. Excel XML and CSV downloads are available. No new migration is needed after Module 6. Deployment database testing remains pending.
+**Sales, order and target integration implemented, awaiting user testing and acceptance.** Tested 2026-12-17 on the working tree based on 4e39d77 with disposable SQLite. Seven report tests passed with 100 assertions. All 56 regression tests passed with 812 assertions. All 48 HTTP checks passed (23 sales, 14 targets and 11 report flow checks), including CSV and Excel XML content checks. Apply migrations through Module 10 before use. This integration adds no migration.
+
+Dashboard percentages use active employees with daily goals. Performance and export rows match exact daily, weekly or monthly employee periods. Separate team targets remain in Module 10. Full Postman runner and deployment database verification remain pending.
 
 Optional scheduled CSV generation is disabled by default. Set DAILY_REPORT_COMPANIES in the server environment to a comma-separated list of company ids and run Laravel's scheduler every minute. The reports:daily command runs at 06:00 Asia/Kolkata for the previous local day. Each enabled company keeps one private snapshot, replaced on the next successful run. Disabling a company hides its last file without deleting it.
 

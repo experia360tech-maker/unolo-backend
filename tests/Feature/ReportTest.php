@@ -134,4 +134,61 @@ class ReportTest extends TestCase
         $this->actingAs($this->external)->getJson($path)->assertNotFound();
         $this->actingAs($this->manager)->getJson($path)->assertForbidden();
     }
+
+    public function test_sales_and_collection_credit_use_separate_days_and_people(): void
+    {
+        $client = $this->actingAs($this->rep)->postJson('/api/v1/clients', ['name' => 'Store'])->assertCreated()->json('id');
+        $this->postJson('/api/v1/visits', ['client_id' => $client])->assertCreated();
+        $order = DB::table('sales_orders')->insertGetId([
+            'client_id' => $client, 'user_id' => $this->rep->id, 'booked_by' => $this->manager->id,
+            'reference' => 'order', 'items' => '[]', 'subtotal_paise' => 1500, 'discount_paise' => 300,
+            'total_paise' => 1200, 'created_at' => '2026-12-15 18:30:00',
+        ]);
+        $this->actingAs($this->manager)->patchJson('/api/v1/targets', [
+            'user_id' => $this->rep->id, 'period' => 'daily', 'date' => '2026-12-16',
+            'sales_paise' => 1000, 'visits' => 2, 'collections_paise' => 1000,
+        ])->assertOk();
+        $this->postJson("/api/v1/orders/$order/payments", ['amount_paise' => 500, 'reference' => 'P1', 'method' => 'cash'])->assertCreated();
+        $this->travelTo(Carbon::parse('2026-12-16 18:30:00', 'UTC'));
+        $this->postJson("/api/v1/orders/$order/payments", ['amount_paise' => 100, 'reference' => 'P2', 'method' => 'cash'])->assertCreated();
+        $this->getJson(self::DASH.'?date=2026-12-16')->assertJsonPath('daily.order_count', 1)
+            ->assertJsonPath('daily.order_subtotal_paise', 1500)->assertJsonPath('daily.order_discount_paise', 300)
+            ->assertJsonPath('daily.sales_paise', 1200)->assertJsonPath('daily.order_paid_paise', 600)
+            ->assertJsonPath('daily.order_balance_paise', 600)->assertJsonPath('daily.collections_paise', 500)
+            ->assertJsonPath('daily.targets.sales_paise.achievement_percent', 120)
+            ->assertJsonPath('daily.targets.collections_paise.actual', 0)
+            ->assertJsonPath('daily.targets.visits.achievement_percent', 50);
+        $this->getJson(self::DASH)->assertJsonPath('daily.collections_paise', 100)->assertJsonPath('daily.order_count', 0);
+        $this->actingAs($this->rep)->getJson(self::REPORT.self::RANGE)->assertJsonPath('data.0.sales_paise', 1200)
+            ->assertJsonPath('data.0.collections_paise', 0)->assertJsonPath('data.0.visits_achievement_percent', 50);
+        foreach ([$this->external, $this->other] as $actor) {
+            $this->actingAs($actor)->getJson(self::DASH.'?date=2026-12-16')->assertJsonPath('daily.sales_paise', 0)
+                ->assertJsonPath('daily.targets.sales_paise.employees', 0);
+        }
+        Storage::fake('local');
+        config(['reports.daily_companies' => [(string) $this->admin->company_id]]);
+        $this->artisan('reports:daily')->assertExitCode(0);
+        $csv = $this->actingAs($this->admin)->get('/api/v1/reports/daily')->assertOk()->streamedContent();
+        $this->assertStringContainsString('1200,600,600,0,daily,1000,120', $csv);
+    }
+
+    public function test_report_and_exports_match_exact_target_periods(): void
+    {
+        $this->actingAs($this->manager);
+        foreach (['daily' => 10, 'weekly' => 70, 'monthly' => 300] as $period => $goal) {
+            $this->patchJson('/api/v1/targets', ['period' => $period, 'date' => '2026-12-16', 'user_id' => $this->rep->id, 'visits' => $goal])->assertOk();
+        }
+        $this->actingAs($this->rep);
+        $week = '?from=2026-12-14&to=2026-12-20';
+        $this->getJson(self::REPORT.$week)->assertJsonPath('data.0.target_period', 'weekly')
+            ->assertJsonPath('data.0.visits_target', 70)->assertJsonPath('data.0.visits_achievement_percent', 0);
+        $this->getJson(self::REPORT.'?from=2026-12-01&to=2026-12-31')->assertJsonPath('data.0.visits_target', 300);
+        $this->getJson(self::REPORT.'?from=2026-12-15&to=2026-12-21')->assertJsonPath('data.0.target_period', null)
+            ->assertJsonPath('data.0.visits_target', null)->assertJsonPath('data.0.visits_achievement_percent', null);
+        $csv = $this->get(self::EXPORT.$week)->assertOk()->streamedContent();
+        $this->assertStringContainsString('weekly,,,70,0', $csv);
+        $xml = $this->get(self::EXPORT.$week.'&format=excel')->assertOk()->streamedContent();
+        $this->assertStringContainsString('visits_achievement_percent', $xml);
+        $this->assertStringContainsString('ss:Type="Number">70</Data>', $xml);
+    }
 }

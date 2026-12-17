@@ -3,11 +3,13 @@
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AttendanceCorrectionController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BeatController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\ClientPlanController;
 use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\ExpensePolicyController;
+use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\LeavePolicyController;
 use App\Http\Controllers\Api\LocationController;
@@ -15,13 +17,17 @@ use App\Http\Controllers\Api\OrganizationController;
 use App\Http\Controllers\Api\PushDeviceController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\RosterController;
+use App\Http\Controllers\Api\TargetController;
 use App\Http\Controllers\Api\TaskCompletionController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\VisitController;
+use App\Http\Controllers\Api\CatalogController;
+use App\Http\Controllers\Api\SalesController;
 use App\Http\Middleware\ActiveAccount;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
+    Route::get('health', HealthController::class);
     Route::post('/login', [AuthController::class, 'login']);
     Route::middleware(['auth:sanctum', ActiveAccount::class])->group(function () {
         Route::put('push/device', [PushDeviceController::class, 'register']);
@@ -63,11 +69,13 @@ Route::prefix('v1')->group(function () {
         Route::post('/locations', [LocationController::class, 'store']);
         Route::get('locations/settings', [LocationController::class, 'settings']);
         Route::get('locations/live', [LocationController::class, 'live']);
+        Route::get('locations/site-stays', [LocationController::class, 'stays']);
         Route::get('locations/history', [LocationController::class, 'history']);
         Route::middleware('can:manage-directory')->group(function () {
             Route::patch('locations/settings', [LocationController::class, 'settings']);
             Route::get('locations/geofences', [LocationController::class, 'fences']);
             Route::post('locations/geofences', [LocationController::class, 'createFence']);
+            Route::patch('locations/geofences/{id}', [LocationController::class, 'updateFence'])->whereNumber('id');
             Route::delete('locations/geofences/{id}', [LocationController::class, 'deleteFence'])->whereNumber('id');
         });
         Route::get('/locations/latest', [LocationController::class, 'latest']);
@@ -80,6 +88,25 @@ Route::prefix('v1')->group(function () {
             Route::get('{id}/proof', [TaskCompletionController::class, 'proof'])->whereNumber('id');
         });
         Route::apiResource('/tasks', TaskController::class)->only(['index', 'store', 'show', 'update'])->whereNumber('task');
+        Route::get('targets', [TargetController::class, 'index']);
+        Route::patch('targets', [TargetController::class, 'save']);
+        Route::get('product-categories', [CatalogController::class, 'categories']);
+        Route::get('products', [CatalogController::class, 'products']);
+        Route::middleware('can:manage-directory')->group(function () {
+            Route::post('product-categories', [CatalogController::class, 'category']);
+            Route::patch('product-categories/{id}', [CatalogController::class, 'category'])->whereNumber('id');
+            Route::post('products', [CatalogController::class, 'product']);
+            Route::patch('products/{id}', [CatalogController::class, 'product'])->whereNumber('id');
+        });
+        Route::get('orders', [SalesController::class, 'index']);
+        Route::post('orders', [SalesController::class, 'store']);
+        Route::get('orders/{id}', [SalesController::class, 'show'])->whereNumber('id');
+        Route::post('orders/{id}/payments', [SalesController::class, 'payment'])->whereNumber('id');
+        Route::get('reports/sales', [SalesController::class, 'report']);
+        Route::get('beats', [BeatController::class, 'index']);
+        Route::post('beats', [BeatController::class, 'store']);
+        Route::get('beats/{id}', [BeatController::class, 'show'])->whereNumber('id');
+        Route::post('beats/{id}/cancel', [BeatController::class, 'cancel'])->whereNumber('id');
         Route::get('clients/map', [ClientController::class, 'map']);
         Route::get('clients/{id}/activity', [ClientController::class, 'activity'])->whereNumber('id');
         Route::post('clients/{id}/plans', [ClientPlanController::class, 'store'])->whereNumber('id');

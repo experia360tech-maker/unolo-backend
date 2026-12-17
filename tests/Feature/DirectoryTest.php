@@ -46,6 +46,11 @@ class DirectoryTest extends TestCase
         $team = $this->postJson('/api/v1/teams', ['name' => 'Field'])->assertCreated()->json('id');
         $this->patchJson("/api/v1/teams/$team", ['name' => 'Sales'])->assertOk();
         $id = $this->postJson('/api/v1/employees', $this->row('a') + ['team_id' => $team])->assertCreated()->json('id');
+        $this->assertDatabaseHas('employees', ['user_id' => $id, 'team_id' => $team]);
+        $this->patchJson("/api/v1/employees/$id", ['team_id' => null])->assertOk();
+        $this->assertDatabaseHas('employees', ['user_id' => $id, 'team_id' => null]);
+        $this->patchJson("/api/v1/employees/$id", ['team_id' => $team])->assertOk();
+        $this->assertDatabaseHas('employees', ['user_id' => $id, 'team_id' => $team]);
         $other = User::create($this->row('external') + ['role' => 'admin', 'is_active' => true]);
         $other->company_id = DB::table('companies')->insertGetId(['name' => 'South']);
         $other->save();

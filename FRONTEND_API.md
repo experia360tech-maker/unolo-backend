@@ -8,6 +8,14 @@ Local HTTP checks used disposable SQLite data. Examples use Bash cURL syntax. Se
 | App startup or My Profile | GET /api/v1/me | Restore a signed-in session or refresh profile details |
 | Sign out | POST /api/v1/logout | Revoke the current bearer token before clearing it locally |
 
+## API health
+
+GET /api/v1/health requires no authentication. HTTP 200 with `{"status":"ok"}` means the API answered and a database query succeeded. HTTP 503 with `{"status":"unavailable"}` indicates the database check failed. This check excludes Firebase, scheduled jobs and migration status.
+
+```bash
+curl -i "$BASE_URL/api/v1/health" -H 'Accept: application/json'
+```
+
 ## Sign in
 
 Email and password are required. Device name is optional and limited to 100 characters. A successful response returns HTTP 200 with `token` and `user`. Store the token securely and use its value as `TOKEN` below. Invalid input, incorrect credentials or an inactive account return 422. Display the field messages from `errors`.
@@ -448,6 +456,50 @@ curl -i "$BASE_URL/api/v1/clients/$CLIENT_ID/activity" -H "Authorization: Bearer
 
 On 401 prompt sign-in. On 403 disable protected location changes. On 404 refresh unavailable items. On 409 reload closed plans or visits. On 422 show field messages, including errors.latitude for missing or out-of-range check-in coordinates.
 
+## Module 7 — Beat planning and route management
+
+Admins plan for active employees in their company. Managers plan for active direct reports. Employees see their own routes and check in at their own stops. Use a supervisor token in `PLANNER` and the assigned employee token in `EMPLOYEE`. Dates use Asia/Kolkata.
+
+| Screen or action | API | Outcome |
+| --- | --- | --- |
+| Assign route | POST /api/v1/beats | 201 with one entry per date in data, earliest first |
+| Daily schedule | GET /api/v1/beats | 200 with 30 routes per page, including cancelled routes |
+| Route map and progress | GET /api/v1/beats/{id} | 200 with ordered stops and actual check-ins |
+| Complete stop | POST /api/v1/visits | 201 with the visit, including its id for normal checkout |
+| Cancel one occurrence | POST /api/v1/beats/{id}/cancel | 200 with cancelled_at for an unstarted route |
+
+### Plan a route
+
+Send name (1–150 characters), user_id (employee user ID), work_date (today or later, YYYY-MM-DD) and client_ids (1–50 distinct mapped customers owned by the employee). Set optimize to true to keep the first stop and then select the nearest remaining customer by straight-line distance. Omit it to keep input order. For repeats send both repeat (daily or weekly) and occurrences (2–31 including the first day). Omit both for a single day. Only one uncancelled route per employee per day is allowed. Any conflict rejects all dates.
+
+```bash
+curl -i "$BASE_URL/api/v1/beats" -H "Authorization: Bearer $PLANNER" \
+  -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  -d "{\"name\":\"Central\",\"user_id\":$USER_ID,\"work_date\":\"$TODAY\",\"client_ids\":[$CLIENT_ID,$SECOND_CLIENT_ID],\"optimize\":true,\"repeat\":\"weekly\",\"occurrences\":2}"
+```
+
+Use the first returned id as BEAT_ID and the second as FUTURE_BEAT_ID. Schedule filters work_date and user_id are optional. Show cancelled_at first, then compare completed_count with stops_count in the list or the number of stops in detail.
+
+```bash
+curl -i "$BASE_URL/api/v1/beats?work_date=$TODAY" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -i "$BASE_URL/api/v1/beats/$BEAT_ID" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+```
+
+### Check in and review progress
+
+Send beat_id with client_id on today's visit. Normal CRM radius and coordinate rules apply. Stops can be visited out of order. A visit without beat_id does not change route progress. Each completed stop has visit_id and visit.check_in_at. Compare position and saved stop coordinates with actual_client_ids in check-in order and visit coordinates.
+
+planned_m and actual_m sum straight-line distances between successive planned stops and successive recorded check-ins respectively. Missing check-in coordinates make actual_m null. Neither includes travel to the first stop or a return leg. day_gps_m covers all employee GPS steps for that calendar day, including unrelated trips, and is null without measured steps.
+
+```bash
+curl -i "$BASE_URL/api/v1/visits" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json' \
+  -d "beat_id=$BEAT_ID&client_id=$CLIENT_ID&latitude=$LAT&longitude=$LNG"
+curl -i "$BASE_URL/api/v1/beats/$BEAT_ID" -H "Authorization: Bearer $PLANNER" -H 'Accept: application/json'
+curl -i -X POST "$BASE_URL/api/v1/beats/$FUTURE_BEAT_ID/cancel" -H "Authorization: Bearer $PLANNER" -H 'Accept: application/json'
+```
+
+To replace an unstarted route, cancel that date and create a new route. Other occurrences stay unchanged. Expect 401 for missing login, 403 for employee planning, 404 for unavailable routes, assignees or stops, 409 for schedule conflicts, duplicate stops at check-in, wrong-day punches or invalid cancellation, and 422 for invalid fields, unmapped or unowned customers or failed radius checks.
+
 ## Module 12 — Dashboard and reports
 
 Use BASE_URL and TOKEN from sign-in. DAY and END_DAY are inclusive YYYY-MM-DD dates in Asia/Kolkata. USER_ID is the directory user id. No request body is needed for these GET endpoints.
@@ -489,6 +541,20 @@ curl -i "$BASE_URL/api/v1/reports/performance?from=$DAY&to=$END_DAY&user_id=$USE
 - Tasks are grouped by creation date in India time with their current status. completion_percent excludes cancellations from the denominator. Display a dash for null when there are no eligible tasks. A task without a due date is excluded from on-time and late counts.
 - GPS and visits use recording and check-in times. Convert distance_m to kilometres for display. last_ping_utc is historical. customers_visited counts distinct customers per person.
 - Expense totals use expense_date and include submitted amounts across statuses. Use expense_approved for approved amounts. Amounts use the same currency as the underlying claims.
+
+### Sales, collections and achievement
+
+Dashboard daily totals, performance rows and both export formats include these fields. Amounts are integer INR paise. Scheduled CSVs use the same columns on the next successful run.
+
+| Fields | Meaning |
+| --- | --- |
+| order_count, order_subtotal_paise, order_discount_paise, sales_paise | Orders booked in the selected range, credited to the order owner. Sales are after discounts. |
+| order_paid_paise, order_balance_paise | Current payments and outstanding balance on those orders, including later payments |
+| collections_paise | Payments recorded in the selected range, credited to the collector regardless of order date |
+
+Dashboard daily.targets contains sales_paise, collections_paise and visits. Each includes employees (count with a daily goal), target (sum of goals), actual (their combined performance) and achievement_percent (100 × actual / target, null without goals). These totals use active visible employees. For separately assigned team goals use the admin team summaries in Module 10.
+
+Performance and exports show target_period as daily for one day, weekly for Monday through Sunday and monthly for a full calendar month. Other ranges keep actuals and leave target fields null or blank. Match sales_target_paise, collections_target_paise and visits_target with sales_achievement_percent, collections_achievement_percent and visits_achievement_percent. Missing goals have no percentage. Results can exceed 100%. The new columns follow expense_rejected.
 
 ### Downloads
 
@@ -582,6 +648,134 @@ curl -i "$BASE_URL/api/v1/expenses/report?scope=team&from=$DAY&to=$END_DAY" -H "
 ```
 
 Refresh the inbox and dashboard after a decision. On 401 sign in again. On 403 hide unavailable actions. On 404 reload inaccessible records. On 409 display the conflict message for limits, duplicate GPS claims, unavailable reviewers or closed decisions. On 422 show the returned field errors.
+
+## Module 9 — Sales and order management
+
+All amounts use integer INR paise (100 paise = ₹1). Use ADMIN for an admin bearer token and TOKEN for a signed-in user with access to the customer. Each company has its own catalog. Employees can transact for their own customers, managers for their own and direct reports’ customers, and admins for company customers.
+
+### Catalog and pricing
+
+Everyone in the company can browse the catalog, including inactive entries. Only admins create or edit. GET returns 200 with 50 entries per page. POST returns 201 with the created object. PATCH accepts changed fields and returns 200. Use the returned ids as CATEGORY_ID and PRODUCT_ID.
+
+| Screen | Endpoint | Fields |
+| --- | --- | --- |
+| Categories | GET or POST /api/v1/product-categories, PATCH /api/v1/product-categories/{id} | Unique name up to 120 characters, optional is_active (default true) |
+| Products | GET or POST /api/v1/products, PATCH /api/v1/products/{id} | category_id, unique sku up to 64 characters, name up to 120 characters, price_paise (1–1000000000), optional max_discount_percent (integer 0–100, default 0) and is_active (default true) |
+
+Filter products by category_id. Only products with both is_active and category_active enabled can be ordered. Disable items or categories with is_active false. Historical order lines retain their original prices.
+
+```bash
+curl -i "$BASE_URL/api/v1/product-categories" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -d 'name=Tea'
+curl -i -X PATCH "$BASE_URL/api/v1/product-categories/$CATEGORY_ID" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -d 'name=Drinks'
+curl -i "$BASE_URL/api/v1/product-categories" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+curl -i "$BASE_URL/api/v1/products" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' \
+  -d "category_id=$CATEGORY_ID&sku=T1&name=Tea&price_paise=5000&max_discount_percent=10"
+curl -i -X PATCH "$BASE_URL/api/v1/products/$PRODUCT_ID" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -d 'price_paise=6000'
+curl -i "$BASE_URL/api/v1/products?category_id=$CATEGORY_ID" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+```
+
+### Order booking and history
+
+POST /api/v1/orders takes client_id, reference (unique per customer, up to 80 characters) and items (1–50 distinct products). Each item requires product_id and quantity (integer 1–10000). Optional discount_percent defaults to zero and must be a whole percentage within the product limit. Discounts round to the nearest paise per line, half up. The server computes prices and totals. HTTP 201 returns the order with id, user_id (customer owner credited for the sale), booked_by, items, subtotal_paise, discount_paise, total_paise, paid_paise, balance_paise and payment_status. Use id as ORDER_ID.
+
+GET /api/v1/orders returns 30 orders per page. Optional filters include client_id, user_id and a paired from and to date range. GET /api/v1/orders/{id} also returns payments including collected_by. Both return 200. Order bookings and payments appear in CRM activity.
+
+```bash
+curl -i "$BASE_URL/api/v1/orders" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  -d "{\"client_id\":$CLIENT_ID,\"reference\":\"ORD1\",\"items\":[{\"product_id\":$PRODUCT_ID,\"quantity\":2,\"discount_percent\":10}]}"
+curl -i "$BASE_URL/api/v1/orders?client_id=$CLIENT_ID" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+```
+
+### Payment collection
+
+POST /api/v1/orders/{id}/payments records an already received payment. No funds move through this API. Send positive amount_paise up to the remaining balance, method (cash, upi, card, bank_transfer or cheque) and reference (unique per order, up to 80 characters). Use a receipt identifier for cash. Never send card numbers or banking credentials. HTTP 201 returns payment_id and the updated order. payment_status is unpaid, partial or paid. Reuse the same reference when retrying a submission and refresh order detail after a duplicate response.
+
+```bash
+curl -i "$BASE_URL/api/v1/orders/$ORDER_ID/payments" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' -d 'amount_paise=5000&method=cash&reference=P1'
+curl -i "$BASE_URL/api/v1/orders/$ORDER_ID/payments" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' -d 'amount_paise=5800&method=cash&reference=P2'
+curl -i "$BASE_URL/api/v1/orders/$ORDER_ID" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+```
+
+### Sales by employee
+
+GET /api/v1/reports/sales requires from and to (YYYY-MM-DD, inclusive India booking dates). Optional filters are user_id and client_id. HTTP 200 returns totals and employees.data grouped by user_id, 50 employees per page. Each has order_count and subtotal, discount, total, paid and balance amounts in paise. Paid and balance amounts reflect the current state of orders booked in the range, including payments recorded later.
+
+```bash
+curl -i "$BASE_URL/api/v1/reports/sales?from=$FROM&to=$TO" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+```
+
+Expect 401 without authentication, 403 for non-admin catalog writes, 404 for inaccessible or missing customers, orders or edited records, 409 for duplicate transaction references or overpayment, and 422 for invalid fields, unavailable products or excessive discounts.
+
+## Module 10 — Target and performance management
+
+### Set or revise goals
+
+PATCH /api/v1/targets returns 200 with the saved target. Admins can set team and individual goals within their company. Managers can set goals for active direct reports. Individual targets use active user IDs from the employee directory. Admin accounts require an employee profile to receive goals.
+
+Send exactly one of user_id or team_id. Include period (daily, weekly or monthly) and date (YYYY-MM-DD, any day in the period). Dates follow Asia/Kolkata. Weeks run Monday through Sunday. Current and future periods can be edited. Each period has independent goals.
+
+Supply at least one of sales_paise, collections_paise (positive integer INR paise up to 9000000000000000) or visits (1–1000000). Omitted metrics keep their previous values. Send null to clear one. In these examples DAY is today, MANAGER supervises USER_ID and ADMIN manages TEAM_ID.
+
+```bash
+curl -i -X PATCH "$BASE_URL/api/v1/targets" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json' \
+  -d "user_id=$USER_ID&period=weekly&date=$DAY&sales_paise=10000&collections_paise=10000&visits=5"
+curl -i -X PATCH "$BASE_URL/api/v1/targets" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json' \
+  -d "user_id=$USER_ID&period=weekly&date=$DAY&visits=10"
+curl -i -X PATCH "$BASE_URL/api/v1/targets" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' \
+  -d "team_id=$TEAM_ID&period=weekly&date=$DAY&collections_paise=10800&visits=20"
+curl -i -X PATCH "$BASE_URL/api/v1/targets" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  -d "{\"user_id\":$USER_ID,\"period\":\"weekly\",\"date\":\"$DAY\",\"visits\":null}"
+```
+
+### My progress, employee comparison and team summaries
+
+GET /api/v1/targets requires period and date. Default scope employees shows employees their own progress, managers themselves and direct reports, and admins company staff. Optional user_id and team_id filters narrow those results. Inactive employees remain visible for past performance. Admin-only scope teams returns company team summaries, optionally filtered by team_id. Team goals are set independently. Team totals use current membership even for past periods. Deleting a team removes its goals.
+
+```bash
+curl -i "$BASE_URL/api/v1/targets?period=weekly&date=$DAY" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -i "$BASE_URL/api/v1/targets?period=weekly&date=$DAY&team_id=$TEAM_ID" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json'
+curl -i "$BASE_URL/api/v1/targets?period=weekly&date=$DAY&scope=teams&team_id=$TEAM_ID" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+```
+
+HTTP 200 returns period, starts_on, ends_on and results.data (50 per page). Each row includes name, user_id or team_id, and three metrics. Each metric shows target, actual, achievement_percent (two decimal places at most, can exceed 100) and remaining (minimum zero). Without a goal only actual has a value.
+
+| Metric | Credit and timing |
+| --- | --- |
+| sales_paise | Order total after discounts credited to the order owner on booking |
+| visits | Each CRM check-in credited to the employee who visited |
+| collections_paise | Amount credited to the person who recorded each payment on the payment date |
+
+Expect 401 without authentication, 403 for disallowed roles or manager self-assignment, 404 for unavailable subjects on write, 409 for finished periods and 422 for invalid input. Out-of-scope report filters return empty results.
+
+## Module 11 — Sites and geofencing
+
+### Site directory and editor
+
+Admins use the existing company geofences as sites. The returned id is the geofence_id for shifts, tasks and history. POST returns 201. Supply name (up to 100 characters), latitude, longitude and radius_m (10–50000). Optional site_type accepts office, warehouse, customer or other (default for existing circles). Optional site_group is a shared label of up to 100 characters for a location or business unit. PATCH returns 200 and accepts any of these fields. Send null to clear site_group. GET returns 50 per page with optional exact site_type and site_group filters. DELETE returns 204 and preserves history.
+
+```bash
+curl -i "$BASE_URL/api/v1/locations/geofences" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' \
+  -d 'name=Depot&site_type=warehouse&site_group=West&latitude=19.076&longitude=72.8777&radius_m=100'
+curl -i "$BASE_URL/api/v1/locations/geofences?site_group=West&site_type=warehouse" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -i -X PATCH "$BASE_URL/api/v1/locations/geofences/$FENCE_ID" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -d 'radius_m=150'
+```
+
+### Shift restrictions and site history
+
+Assign geofence_id on the Module 3 shift form to restrict both punches. Shifts retain the boundary saved at assignment. Unscheduled punches stay unrestricted. During attendance, send GPS samples as described in Module 2. The first sample inside each circle opens a stay. The first outside sample closes it. Overlapping circles count separately.
+
+GET site-stays returns 200 with 50 stays per page. Employees see their own stays, managers see themselves and direct reports, and admins see company stays. Optional exact filters include user_id, geofence_id, site_type, site_group and date (entry date in Asia/Kolkata, YYYY-MM-DD). Out-of-scope users return an empty list.
+
+```bash
+curl -i "$BASE_URL/api/v1/attendance/shifts" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' \
+  -d "user_id=$USER_ID&work_date=$WORK_DATE&start=09:00&end=18:00&geofence_id=$FENCE_ID"
+curl -i "$BASE_URL/api/v1/locations/site-stays?user_id=$USER_ID&geofence_id=$FENCE_ID&date=$WORK_DATE" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+curl -i -X DELETE "$BASE_URL/api/v1/locations/geofences/$FENCE_ID" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+```
+
+Each row includes site labels at entry, attendance_id, user_id, geofence_id and UTC times. duration_seconds estimates time from entered_at to exited_at for end_reason exit. Otherwise it counts only through last_inside_at. A null end_reason means open. checkout, boundary_changed and site_deleted end observation without recording a GPS exit. A single inside sample without an exit gives zero seconds. Gaps between samples can miss crossings. History begins with new samples after migration.
+
+Expect 401 without authentication, 403 for non-admin site management, 404 for missing or inaccessible site edits and 422 for invalid fields or a punch outside the assigned circle.
 
 ## Module 13 — Push alerts
 
