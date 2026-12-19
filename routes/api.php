@@ -2,14 +2,19 @@
 
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AttendanceCorrectionController;
+use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BeatController;
 use App\Http\Controllers\Api\ClientController;
 use App\Http\Controllers\Api\ClientPlanController;
+use App\Http\Controllers\Api\CustomRoleController;
 use App\Http\Controllers\Api\EmployeeController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\ExpensePolicyController;
 use App\Http\Controllers\Api\HealthController;
+use App\Http\Controllers\Api\HelpdeskController;
+use App\Http\Controllers\Api\InventoryController;
+use App\Http\Controllers\Api\LeadController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\LeavePolicyController;
 use App\Http\Controllers\Api\LocationController;
@@ -23,13 +28,77 @@ use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\VisitController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\SalesController;
+use App\Http\Controllers\Api\PayrollController;
+use App\Http\Controllers\Api\TravelController;
 use App\Http\Middleware\ActiveAccount;
+use App\Http\Middleware\AuditActivity;
+use App\Http\Middleware\ModuleAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
     Route::get('health', HealthController::class);
-    Route::post('/login', [AuthController::class, 'login']);
-    Route::middleware(['auth:sanctum', ActiveAccount::class])->group(function () {
+    Route::post('companies/register', [OrganizationController::class, 'register'])
+        ->middleware(['throttle:company-registration', AuditActivity::class]);
+    Route::post('/login', [AuthController::class, 'login'])->middleware(AuditActivity::class);
+    Route::middleware(['auth:sanctum', AuditActivity::class, ActiveAccount::class, ModuleAccess::class])->group(function () {
+        Route::middleware('can:manage-directory')->controller(AuditLogController::class)->group(function () {
+            Route::get('audit-logs', 'index');
+            Route::get('audit-logs/{id}', 'show')->whereNumber('id');
+        });
+        Route::prefix('helpdesk/tickets')->controller(HelpdeskController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store');
+            Route::get('{id}', 'show')->whereNumber('id');
+            Route::patch('{id}', 'assign')->whereNumber('id')->middleware('can:manage-directory');
+            Route::post('{id}/comments', 'comment')->whereNumber('id');
+            Route::patch('{id}/status', 'transition')->whereNumber('id');
+        });
+        Route::prefix('travel')->controller(TravelController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'store');
+            Route::get('{id}', 'show')->whereNumber('id');
+            Route::patch('{id}/review', 'review')->whereNumber('id');
+            Route::post('{id}/cancel', 'cancel')->whereNumber('id');
+            Route::middleware('can:manage-directory')->group(function () {
+                Route::post('{id}/advance', 'advance')->whereNumber('id');
+                Route::post('{id}/settle', 'settle')->whereNumber('id');
+            });
+        });
+        Route::get('me/permissions', [CustomRoleController::class, 'mine']);
+        Route::middleware('can:manage-directory')->controller(CustomRoleController::class)->group(function () {
+            Route::get('roles', 'index');
+            Route::post('roles', 'save');
+            Route::put('roles/{id}', 'save')->whereNumber('id');
+            Route::delete('roles/{id}', 'destroy')->whereNumber('id');
+            Route::put('employees/{user}/custom-role', 'assign')->whereNumber('user');
+        });
+        Route::prefix('leads')->controller(LeadController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::get('pipeline', 'pipeline');
+            Route::post('/', 'store');
+            Route::get('{id}', 'show')->whereNumber('id');
+            Route::patch('{id}', 'update')->whereNumber('id');
+            Route::post('{id}/follow-ups', 'followUp')->whereNumber('id');
+            Route::post('{id}/convert', 'convert')->whereNumber('id');
+        });
+        Route::prefix('inventory')->controller(InventoryController::class)->middleware('can:view-inventory')->group(function () {
+            Route::get('warehouses', 'warehouses');
+            Route::get('stock', 'stock');
+            Route::get('movements', 'history');
+            Route::middleware('can:manage-directory')->group(function () {
+                Route::post('warehouses', 'createWarehouse');
+                Route::put('threshold', 'threshold');
+                Route::post('movements', 'move');
+            });
+        });
+        Route::prefix('payslips')->controller(PayrollController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::get('{id}', 'show')->whereNumber('id');
+            Route::middleware('can:manage-directory')->group(function () {
+                Route::put('/', 'save');
+                Route::post('{id}/publish', 'publish')->whereNumber('id');
+            });
+        });
         Route::put('push/device', [PushDeviceController::class, 'register']);
         Route::delete('push/device', [PushDeviceController::class, 'remove']);
         Route::get('reports/daily', [ReportController::class, 'latest'])->middleware('can:manage-directory');

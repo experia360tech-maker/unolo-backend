@@ -105,6 +105,9 @@ class EmployeeController
         if (isset($data['password'])) {
             $user->password = Hash::make($data['password']);
         }
+        if ($role === 'admin') {
+            $user->custom_role_id = null;
+        }
         $user->role = $role;
         $user->is_active = $active;
         $user->save();

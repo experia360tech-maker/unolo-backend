@@ -9,7 +9,8 @@ We maintain Laravel 12 REST APIs under `/api/v1` using Sanctum and Eloquent. The
 3. Implement the agreed API and feature tests. Preserve existing contracts or document any agreed breaking changes.
 4. Run focused tests and the regression suite against an isolated test database. Exercise the documented cURL flow with disposable records. Check success, invalid input, missing authentication, unauthorized access, missing records and relevant state transitions.
 5. Update [the frontend guide](FRONTEND_API.md) with screen, action, endpoint, permissions, fields, outcomes and cURL only. Never include real credentials or frontend implementation code.
-6. Record test results and unresolved issues in the backlog. Keep unverified work open. Wait for the user's testing and acceptance before starting another module.
+6. Keep [backend documentation](BACKEND_DOCUMENTATION.md), the [Postman collection](postman/Unolo.postman_collection.json), its local environment and runner instructions aligned with each module. Keep manual writes outside the default runner.
+7. Record test results and unresolved issues in the backlog. Keep unverified work open. Wait for the user's testing and acceptance before starting another module.
 
 ## Recommendations
 

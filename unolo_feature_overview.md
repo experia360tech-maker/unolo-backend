@@ -12,6 +12,38 @@
 
 ## Backend delivery plan
 
+**Module 26 — Helpdesk accepted by the user (2026-12-19).** Requesters, current assignees and company admins can see ticket history. Admins assign staff and set priority. Assignees or admins resolve, and requesters or admins reopen or close. See [helpdesk guide](FRONTEND_API.md#module-26--helpdesk).
+
+Working tree based on 97985a4 with PHP 8.4.1 and isolated SQLite. Three focused tests passed with 51 assertions. All 87 tests passed with 1,241 assertions. Migration rollback and reapplication and 10 cURL checks passed. Native Postman and deployment database verification remain open.
+
+**Module 25 — Audit Logs accepted by the user (2026-12-19).** Read-only company admin history for API writes, signup, login, logout and known-account login failures. Stores identifiers and outcome metadata without payloads or field snapshots. See [audit log guide](FRONTEND_API.md#module-25--audit-logs).
+
+Working tree based on 97985a4 with PHP 8.4.1 and isolated SQLite. Four focused tests passed with 47 assertions. All 84 tests passed with 1,190 assertions. Migration rollback and reapplication and 14 HTTP checks passed. Native Postman and deployment database verification remain open. Audit insertion failures are logged separately and can leave gaps. Retention policy remains undecided.
+
+**Module 24 — Travel Management accepted by the user (2026-12-19).** Staff request trips, managers review direct reports and admins review within the company. Admins record advances and finalize against unique approved expense claims. No self-approval or funds transfer. See [travel guide](FRONTEND_API.md#module-24--travel-management).
+
+Working tree based on 97985a4, PHP 8.4.1 and isolated SQLite. Four focused tests passed with 68 assertions. All 80 tests passed with 1,143 assertions. Migration rollback and reapplication passed. Ten cURL checks covered approval, an advance, a real disposable claim, settlement and cancellation. Native Postman and deployment database checks remain open.
+
+**Module 19 — Role and Permission Management accepted by the user (2026-12-19).** Admins manage company roles with module read and write permissions. Each employee or manager can have one optional restriction. Base permissions and reporting scope remain in force. See [custom roles](FRONTEND_API.md#module-19--custom-roles-and-permissions).
+
+Working tree based on 97985a4 with PHP 8.4.1 and isolated SQLite. Four focused tests passed with 53 assertions. All 76 tests passed with 1,075 assertions. Migration rollback and reapplication and 11 HTTP checks passed, including live permission changes, denied reads and blocked deletion while assigned. Push delivery used a mock. Native Postman and deployment database verification remain open.
+
+**Module 18 — Multi-Company Management accepted by the user (2026-12-19).** Module 17 remains pending by user choice. Public registration atomically creates a company and first active admin. Five attempts per IP per minute. Existing company-scoped directory and login contracts continue. No email verification or company switching. See [registration guide](FRONTEND_API.md#module-18--company-registration).
+
+Working tree based on 97985a4, PHP 8.4.1 and isolated SQLite. Five focused tests passed with 54 assertions. Full suite passed 72 tests with 1,022 assertions. Twelve cURL checks with a disposable file cache covered creation, login, profile, directory, foreign employee denial, logout, revoked access, invalid requests and throttling. Native Postman, deployment database, distributed rate limiting and a complete cross-module isolation review remain open.
+
+**Module 16 — Lead Management accepted by the user (2026-12-19).** Employees manage their own leads, managers also manage direct reports and admins cover the company. Managers and admins can reassign within scope. Includes follow-up notes and due dates, pipeline counts, closure with a reason and one-time qualified lead conversion. See [lead API guide](FRONTEND_API.md#module-16--lead-management).
+
+Working tree based on 97985a4, PHP 8.4.1 and isolated SQLite. Passed 3 focused tests (55 assertions), all 67 tests (968 assertions), migration rollback and reapplication, and 11 cURL checks. Native Postman and deployment database verification remain open.
+
+**Module 15 — Inventory accepted by the user (2026-12-19).** Delivery numbers 14–16 are separate from the planning sections below. Admins create warehouses, configure thresholds and record receipts, issues and transfers. Managers read company inventory. Employees have no access. Alerts use the stock filter. Sales remain independent. See [inventory API guide](FRONTEND_API.md#module-15--inventory).
+
+Working tree based on 97985a4, PHP 8.4.1 and isolated SQLite. All 3 inventory tests (45 assertions), 64 regression tests (913 assertions), inventory rollback and reapplication passed. All 10 inventory and 5 payroll Postman examples returned expected statuses through cURL. Native Postman runner and deployment database checks remain open.
+
+**Module 14 — Payroll accepted by the user (2026-12-19).** This delivery number is separate from planning section 14. Company admins prepare and publish monthly INR payslips using manual base pay, overtime, incentives and deductions. Published slips are final. Managers and employees read only their own published slips. See [payroll API guide](FRONTEND_API.md#module-14--payroll).
+
+PHP 8.4.1 with isolated SQLite passed 3 payroll tests (50 assertions), the full 61 tests (868 assertions), migration rollback and reapplication, and four HTTP checks covering creation, publication, list and detail. Deployment database verification remains open.
+
 Public API health added 2026-12-17 on the working tree based on 4e39d77. GET /api/v1/health checks database connectivity. Two focused tests passed with six assertions, including a simulated database failure. All 58 tests passed with 818 assertions. Local cURL returned 200 against in-memory SQLite. Deployment checks remain pending.
 
 Work on one module at a time. The phases in section 15 group related features for planning. Each module needs its own tests, frontend API guide and user acceptance before the next begins.
@@ -30,7 +62,7 @@ Tested 2026-12-16 on the working tree based on af8cbd5. PHPUnit passed 4 tests w
 
 Local testing used PHP 8.2 with temporary compatible Symfony and Pint versions. Repeat with the committed dependency lock on PHP 8.4.1+ and the deployment database before release. Apply the new migration before using these APIs.
 
-The migration groups existing accounts into one default company. Review that mapping before deployment. Company provisioning is outside this API. Department and designation are profile text fields. Each profile has one optional team and one optional reporting manager. Other modules still need company isolation review before multi-company rollout.
+The migration groups existing accounts into one default company. Review that mapping before deployment. Module 18 adds public registration of new companies. Department and designation are profile text fields. Each profile has one optional team and one optional reporting manager. Other modules still need company isolation review before multi-company rollout.
 
 Section 7 was accepted on 2026-12-17. Section 9 awaits acceptance. Section 10 awaits acceptance. Section 13 covers only the selected push alerts. Module 12 was prioritized for submission. Existing partial APIs do not count as completed modules.
 

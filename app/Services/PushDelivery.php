@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CustomRole;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -75,6 +76,21 @@ class PushDelivery
             $query->where('t.created_at', '>', now()->subMinutes($minutes));
         }
 
-        return $query->select('p.*','d.device_token','d.user_id')->first();
+        $row = $query->select('p.*', 'd.device_token', 'd.user_id', 'recipient.custom_role_id', 'recipient.company_id')->first();
+        if (! $row || ! $row->custom_role_id) {
+            return $row;
+        }
+
+        $role = CustomRole::where('company_id', $row->company_id)->find($row->custom_role_id);
+        $module = match (explode('.', $row->event)[0]) {
+            'task' => 'tasks',
+            'attendance' => 'attendance',
+            'geofence' => 'locations',
+            'expense' => 'expenses',
+            'leave' => 'leaves',
+            default => null,
+        };
+
+        return $module && $role?->allows('push', true) && $role->allows($module) ? $row : null;
     }
 }

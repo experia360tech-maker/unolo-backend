@@ -821,3 +821,234 @@ curl -i "$BASE_URL/api/v1/leaves/$RECORD_ID" -H "Authorization: Bearer $TOKEN" -
 curl -i "$BASE_URL/api/v1/expenses/$RECORD_ID" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
 curl -i "$BASE_URL/api/v1/locations/history?user_id=$USER_ID&date=$DAY&timezone=Asia/Kolkata" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
 ```
+
+## Module 14 — Payroll
+
+Use active Sanctum accounts. Company admins manage and read company payslips. Managers and employees can only read their own published payslips.
+
+| Screen and action | Endpoint under /api/v1 | Fields and outcome |
+| --- | --- | --- |
+| Payroll editor, save full draft (admin) | PUT /payslips | Send every field in the example. Use the user ID returned by GET /employees and YYYY-MM. Version 0 creates (201), current version replaces (200). One slip per employee per month. |
+| Payroll review, publish (admin) | POST /payslips/{id}/publish | Send the reviewed version. Returns 200 with published_at and published_by. Publication is final. |
+| Payslip history | GET /payslips | Optional month, user_id and page. Returns 25 per page, newest month first. |
+| Payslip detail | GET /payslips/{id} | Returns JSON with employee name and code, inputs, calculated amounts and version. Null published_at means draft. |
+
+Send INR amounts as integer paise from 0 to 9999999999. Enter approved overtime in minutes (0–44640) with a positive hourly rate if overtime is worked. Overtime pay rounds to the nearest paise, halves up. Gross equals base plus overtime and incentives. Net equals gross minus deductions. Enter zero for unused amounts. Attendance, leave and tax adjustments are manual.
+
+Each save or publication increments version. Reload on 409 (stale version or already published). Other outcomes include 401 for missing authentication, 403 for forbidden writes, 404 for missing or inaccessible records and 422 for invalid fields or negative net pay.
+
+Set ADMIN and EMPLOYEE to the respective bearer tokens. Replace example user ID 2, slip ID 1 and version 1 with actual values. Review the saved amount before publishing.
+
+```sh
+API=http://127.0.0.1:8000/api/v1/payslips
+curl -sS -X PUT "$API" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"user_id":2,"month":"2026-12","version":0,"base_paise":3000000,"overtime_minutes":90,"hourly_rate_paise":20001,"incentives_paise":50000,"deductions_paise":100000}'
+curl -sS -X POST "$API/1/publish" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"version":1}'
+curl -sS "$API?month=2026-12" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -sS "$API/1" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+```
+
+## Module 15 — Inventory
+
+Company admins manage inventory. Managers can read company warehouses, stock, low-stock alerts and history. Employees cannot access inventory. All paths below start with /api/v1/inventory. Lists return 50 records per page.
+
+| Screen and action | Endpoint | Fields and outcomes |
+| --- | --- | --- |
+| Warehouse setup (admin) | POST /warehouses | Unique company name, 1–120 characters. Returns 201 and id. |
+| Warehouse picker | GET /warehouses | Returns names and IDs. |
+| Reorder settings (admin) | PUT /threshold | warehouse_id, product_id and threshold (0–1000000000 or null to disable). Returns 200. Creates a zero balance if missing. |
+| Receive, issue or transfer (admin) | POST /movements | product_id, whole quantity (1–1000000000), unique company reference (1–80 characters). Supply only to_id to receive, only from_id to issue, both to transfer. Returns 201. |
+| Stock and alerts | GET /stock | Optional warehouse_id and product_id. Only tracked pairs appear. Add low=1 for quantities at or below a configured threshold. |
+| Movement history | GET /movements | Optional product_id and warehouse_id (either end). Newest first, with reference, created_by and created_at. |
+
+Use product IDs from GET /api/v1/products. Sales orders leave stock unchanged. A 409 means insufficient stock or a duplicate reference. Check history before retrying. Expect 401 without login, 403 for forbidden access, 404 for missing or foreign movement or threshold targets and 422 for invalid inputs.
+
+Set ADMIN and MANAGER to active bearer tokens. This disposable example assumes product 1 and new warehouses 1 and 2. Substitute returned IDs and fresh references. Both warehouses finish with five units. Only Depot A has a threshold, so only Depot A appears in the alert list.
+
+```sh
+API=http://127.0.0.1:8000/api/v1
+curl -sS -X POST "$API/inventory/warehouses" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"name": "Depot A"}'
+curl -sS -X POST "$API/inventory/warehouses" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"name": "Depot B"}'
+curl -sS -X GET "$API/inventory/warehouses" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS -X PUT "$API/inventory/threshold" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"warehouse_id": 1,"product_id": 1,"threshold": 5}'
+curl -sS -X POST "$API/inventory/movements" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"product_id": 1,"to_id": 1,"quantity": 12,"reference": "Receipt-001"}'
+curl -sS -X POST "$API/inventory/movements" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"product_id": 1,"from_id": 1,"to_id": 2,"quantity": 7,"reference": "Transfer-001"}'
+curl -sS -X POST "$API/inventory/movements" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"product_id": 1,"from_id": 2,"quantity": 2,"reference": "Issue-001"}'
+curl -sS -X GET "$API/inventory/stock" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json'
+curl -sS -X GET "$API/inventory/stock?low=1" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json'
+curl -sS -X GET "$API/inventory/movements" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json'
+```
+
+## Module 16 — Lead management
+
+Use active Sanctum accounts. Employees manage their own leads. Managers also manage direct reports' leads. Admins manage company leads. Visibility follows the current owner and includes the lead's follow-up history. Only managers and admins may reassign an open lead to an active user within their scope.
+
+| Screen and action | Endpoint under /api/v1 | Fields and outcomes |
+| --- | --- | --- |
+| Lead list and due follow-ups | GET /leads | Optional owner_id, stage, due_by (YYYY-MM-DD, inclusive) and page. Returns 25 per page, newest first. The date filter excludes unscheduled leads. |
+| Pipeline | GET /leads/pipeline | Counts for new, contacted, qualified, converted and lost across all visible leads, including zero counts. |
+| Add prospect | POST /leads | Required name (180 characters max). Optional company (180), phone (30), email (255), source (100), owner_id (defaults to self) and next_follow_up (YYYY-MM-DD). Returns 201 with stage new. |
+| Lead detail | GET /leads/{id} | Returns lead and follow_ups, newest first. Use page for older notes (25 per page). |
+| Edit, reassign or change stage | PATCH /leads/{id} | Send changed contact fields, source, owner_id or stage. Advance new → contacted → qualified. From any open stage send lost and lost_reason (1–500 characters) to close. Returns 200. |
+| Log contact | POST /leads/{id}/follow-ups | Required note (1–3000 characters) and next_follow_up (YYYY-MM-DD or null to clear). Returns 201. Stage stays unchanged. |
+| Create CRM client | POST /leads/{id}/convert | No body. Qualified leads with active owners only. Returns 201 with converted_at and client_id for GET /clients/{client_id}. |
+
+Lost and converted leads are read-only and have no pending follow-up. Expect 401 without authentication, 403 for employee reassignment, 404 for inaccessible or missing leads or unavailable owners, 409 for invalid transitions or closed records, and 422 for invalid fields.
+
+Use an admin bearer token. Replace employee user ID 2 and lead IDs 1 and 2 with your actual IDs. The final two requests demonstrate a separate lost lead.
+
+```sh
+API=http://127.0.0.1:8000/api/v1
+curl -sS -X POST "$API/leads" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"name":"Ravi","email":"ravi@example.test","source":"Referral"}'
+curl -sS -X PATCH "$API/leads/1" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"owner_id":2}'
+curl -sS -X PATCH "$API/leads/1" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"stage":"contacted"}'
+curl -sS -X POST "$API/leads/1/follow-ups" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"note":"Requested pricing","next_follow_up":"2026-12-22"}'
+curl -sS -X GET "$API/leads?due_by=2026-12-22" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS -X GET "$API/leads/1" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS -X PATCH "$API/leads/1" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"stage":"qualified"}'
+curl -sS -X POST "$API/leads/1/convert" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS -X GET "$API/leads/pipeline" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS -X POST "$API/leads" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"name":"Second prospect"}'
+curl -sS -X PATCH "$API/leads/2" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"stage":"lost","lost_reason":"Declined"}'
+```
+
+## Module 18 — Company registration
+
+| Screen and action | Endpoint under /api/v1 | Permission, fields and outcome |
+| --- | --- | --- |
+| Register company | POST /companies/register | Public. Send company_name and admin_name (1–160 characters each), globally unique email (max 255), password (12–72 characters) and matching password_confirmation. Returns 201 with company and admin, without a token. |
+| Sign in | POST /login | Use the new email and password. Returns 200 with token and user. |
+| Company profile | GET /company | Active account. Returns the signed-in company. Names can repeat. Use the ID for identity. |
+| Directory | GET /employees | The first admin initially sees only their own user. The employee profile is initially null. Use the existing employee form to add staff or additional admins. |
+| End session | POST /logout | Revokes the bearer token. Returns 200. |
+
+Signup always creates a separate company. Omit company_id and role. The first admin can log in immediately without email verification. Invalid fields or an existing email return 422. The sixth attempt in a minute from the same IP returns 429. Wait for the Retry-After interval in seconds. Missing or revoked tokens return 401 on protected endpoints. A user outside the company returns 404 on employee detail.
+
+Use a fresh test email and disposable password. Set TOKEN from the login response.
+
+```sh
+API=http://127.0.0.1:8000/api/v1
+curl -sS "$API/companies/register" -H 'Accept: application/json' \
+  -d 'company_name=West&admin_name=First' --data-urlencode "email=$EMAIL" \
+  --data-urlencode "password=$PASSWORD" --data-urlencode "password_confirmation=$PASSWORD"
+curl -sS "$API/login" -H 'Accept: application/json' --data-urlencode "email=$EMAIL" --data-urlencode "password=$PASSWORD"
+curl -sS "$API/company" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+curl -sS "$API/employees" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+curl -sS -X POST "$API/logout" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
+```
+
+## Module 19 — Custom roles and permissions
+
+Company admins can assign one custom role to each employee or manager. The built-in role still limits actions and record visibility. An unassigned user retains their built-in permissions. Admins cannot receive a custom role.
+
+| Screen and action | Endpoint under /api/v1 | Fields and outcomes |
+| --- | --- | --- |
+| My access (any active user) | GET /me/permissions | Returns role and custom_role. Null means the built-in role applies alone. |
+| Role settings (admin) | GET /roles | Returns modules and roles.data with 50 roles per page. |
+| Add role (admin) | POST /roles | Send a company-unique name (1–100 characters) and permissions list. Returns 201 with id. |
+| Edit role (admin) | PUT /roles/{id} | Replace both name and permissions. Returns 200. Changes apply to all assigned users on their next request. |
+| Assign or clear (admin) | PUT /employees/{user}/custom-role | Use the directory user ID. Send custom_role_id as a role ID or null to restore built-in access. Returns 200. |
+| Delete (admin) | DELETE /roles/{id} | Returns 204 when unassigned or 409 while assigned. |
+
+Choose permissions from the modules returned by GET /roles. Append .read for GET and HEAD or .write for read and mutation access. For example, leads.write includes leads.read. Omitted modules are blocked. An empty list leaves only profile, permissions and logout available on protected routes. Invalid or repeated permissions and assignment to an admin return 422. Missing authentication returns 401, denied actions 403 and missing or foreign role and user IDs 404 for admins.
+
+Directory includes company, teams and employees. CRM includes visits and client plans. Locations includes sites. Sales includes products and orders. Reports includes the dashboard and exports with cross-module metrics. Sales reports require reports.read and sales.read. Lead conversion requires leads.write and crm.write. Push delivery requires push.write and read access to the event module.
+
+Use only a disposable employee with no existing custom role. Set ADMIN and EMPLOYEE to the corresponding bearer tokens. Replace user ID 2 and role ID 1 with the actual user and newly created role IDs. The final two requests restore the employee's default access and delete the test role.
+
+```sh
+API=http://127.0.0.1:8000/api/v1
+curl -sS -X GET "$API/roles" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS -X POST "$API/roles" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"name":"Lead reader","permissions":["leads.read"]}'
+curl -sS -X PUT "$API/employees/2/custom-role" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"custom_role_id":1}'
+curl -sS -X GET "$API/me/permissions" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -sS -X GET "$API/leads" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -sS -X PUT "$API/roles/1" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"name":"Task reader","permissions":["tasks.read"]}'
+curl -sS -X GET "$API/me/permissions" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -sS -X PUT "$API/employees/2/custom-role" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"custom_role_id":null}'
+curl -sS -X DELETE "$API/roles/1" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+```
+
+## Module 24 — Travel management
+
+Active users see their trips, managers also see direct reports, and admins see their company. Custom roles need travel.read for viewing or travel.write for changes. The separate claim flow needs expense access. Trip dates use Asia/Kolkata calendar days. Travel money fields are integer INR paise. The expense form still uses decimal rupees.
+
+| Screen and action | Endpoint under /api/v1 | Fields and outcomes |
+| --- | --- | --- |
+| Request own trip | POST /travel | Required origin and destination (160 characters each), purpose (2000), start_date and end_date (YYYY-MM-DD, end on or after start). Optional requested_advance_paise from 0 to 9999999999, default 0. Returns 201 pending. |
+| History and review queue | GET /travel | Optional user_id, status (pending, approved, rejected, cancelled, settled) and page. Returns 25 visible trips per page, newest first. |
+| Trip detail | GET /travel/{id} | Returns trip, decision, advance and settlement. Admins also see linked expense IDs and amounts. |
+| Review pending trip | PATCH /travel/{id}/review | Direct manager or company admin. Send status approved or rejected and review_note (required for rejection, max 1000). |
+| Cancel own trip | POST /travel/{id}/cancel | Pending or approved without a recorded advance. No body. |
+| Record advance | POST /travel/{id}/advance | Admin. Send positive advance_paise up to the requested amount, once on an approved trip. |
+| Finalize settlement | POST /travel/{id}/settle | Admin. From the end date onward send expense_ids with up to 100 distinct approved claims belonging to the traveler within the inclusive trip dates. Send [] for no claims. |
+
+No self-review, self-advance or self-settlement. Successful changes return 200. Settlement is final. Positive balance_paise is owed to the traveler, negative means a refund to the company, and zero is balanced. No money is transferred. Missing authentication returns 401, denied actions 403, invisible or missing trips 404, invalid states or previously settled claims 409 and invalid fields or ineligible claims 422.
+
+Use same-company EMPLOYEE and ADMIN bearer tokens on disposable data. Replace trip IDs 1 and 2 and expense ID 1 with actual returned IDs. This example assumes Food is allowed without a receipt or two-step approval. Apply the company's expense policy when submitting claims.
+
+```sh
+API=http://127.0.0.1:8000/api/v1
+curl -sS -X POST "$API/travel" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"origin":"Delhi","destination":"Jaipur","purpose":"Site visit","start_date":"2026-12-19","end_date":"2026-12-19","requested_advance_paise":8000}'
+curl -sS -X GET "$API/travel" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS -X PATCH "$API/travel/1/review" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"status":"approved"}'
+curl -sS -X POST "$API/travel/1/advance" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"advance_paise":8000}'
+curl -sS -X POST "$API/expenses" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"category":"Food","amount":"100.17","expense_date":"2026-12-19"}'
+curl -sS -X PATCH "$API/expenses/1/review" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"status":"approved"}'
+curl -sS -X POST "$API/travel/1/settle" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"expense_ids":[1]}'
+curl -sS -X GET "$API/travel/1" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -sS -X POST "$API/travel" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"origin":"Delhi","destination":"Jaipur","purpose":"Site visit","start_date":"2026-12-19","end_date":"2026-12-19","requested_advance_paise":8000}'
+curl -sS -X POST "$API/travel/2/cancel" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+```
+
+## Module 25 — Audit logs
+
+Only company admins can access these read-only endpoints. Sign in after the migration to generate an event.
+
+| Screen and action | Endpoint under /api/v1 | Fields and outcomes |
+| --- | --- | --- |
+| Activity history | GET /audit-logs | Returns 200 with data, newest first, 50 events per page. Optional page, actor_id, resource, record_id, event, method, http_status and paired from and to dates (YYYY-MM-DD, inclusive UTC). |
+| Activity detail | GET /audit-logs/{id} | Returns 200 with one company event. Use the audit event id from the list. |
+
+Event values are registration, login, login_failed, logout, write and write_failed. On login_failed, actor_id identifies the account whose credentials were attempted. Filter by POST, PUT, PATCH or DELETE. Resource is the first path segment after /api/v1, such as leads or travel. Record_id identifies the route target or a single returned record when available. Result_ids lists available output IDs, including bulk results. Use the record_id filter for the primary target only. The route template and method identify the action. Result_status contains a recognized workflow state when available. Created_at is UTC.
+
+Expect 401 without a valid login, 403 for non-admins, 404 for missing or foreign events and 422 for invalid filters. Set ADMIN to the admin bearer token and AUDIT_ID to an event ID from the first response.
+
+```sh
+API=http://127.0.0.1:8000/api/v1
+curl -sS "$API/audit-logs" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS "$API/audit-logs?event=login" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS "$API/audit-logs?event=write&resource=leads" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS "$API/audit-logs/$AUDIT_ID" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+```
+
+## Module 26 — Helpdesk
+
+Company admins see all company tickets. Other users, including managers, see tickets they opened or are currently assigned. Custom roles require helpdesk.read to view and helpdesk.write to change tickets. All paths below start with /api/v1/helpdesk/tickets.
+
+| Screen and action | Endpoint | Fields and outcomes |
+| --- | --- | --- |
+| Open ticket | POST / | Send subject (1–180 characters) and description (1–5000). Returns 201 with id, status open, priority normal and no assignee. |
+| Queue | GET / | Optional status (open, in_progress, resolved, closed), priority, requester_id, assignee_id, unassigned=1 and page. Returns 25 visible tickets per page, most recently updated first. |
+| Detail and conversation | GET /{id} | Returns ticket and history, 25 events per page, newest first. Each event includes actor_id, status, priority, assignee_id, note and created_at. |
+| Assign or prioritize (admin) | PATCH /{id} | Send assignee_id (active company user with write access or null to clear), priority (low, normal, high, urgent), or both. Changing assignee resets work to open. Reopen resolved tickets before editing. |
+| Comment | POST /{id}/comments | Any participant or admin can send note (1–5000 characters) until closed. |
+| Start or resolve | PATCH /{id}/status | Current assignee or admin sends action start on open tickets or resolve on open or in_progress tickets. Resolution requires note (1–5000 characters). |
+| Reopen or close | PATCH /{id}/status | Requester or admin sends action reopen with a required note or close on a resolved ticket. Reopening keeps the assignee. Closure is final. |
+
+Successful updates return 200 with the ticket. Reload detail to see the new history entry. Expect 401 without authentication, 403 for forbidden actions, 404 for missing or inaccessible tickets or unavailable assignees, 409 for invalid transitions and 422 for invalid input.
+
+Use three same-company bearer tokens. Replace ticket 1 with the created id and assignee 3 with the manager login's user ID. The final response should show closed and eight events.
+
+```sh
+API=http://127.0.0.1:8000/api/v1
+curl -sS -X POST "$API/helpdesk/tickets" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"subject":"Device setup","description":"Need help signing in"}'
+curl -sS -X GET "$API/helpdesk/tickets" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json'
+curl -sS -X PATCH "$API/helpdesk/tickets/1" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"assignee_id":3,"priority":"high"}'
+curl -sS -X PATCH "$API/helpdesk/tickets/1/status" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"action":"start"}'
+curl -sS -X POST "$API/helpdesk/tickets/1/comments" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"note":"Checking device settings"}'
+curl -sS -X PATCH "$API/helpdesk/tickets/1/status" -H "Authorization: Bearer $MANAGER" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"action":"resolve","note":"Updated settings"}'
+curl -sS -X PATCH "$API/helpdesk/tickets/1/status" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"action":"reopen","note":"Issue persists"}'
+curl -sS -X PATCH "$API/helpdesk/tickets/1/status" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"action":"resolve","note":"Retested sign-in"}'
+curl -sS -X PATCH "$API/helpdesk/tickets/1/status" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"action":"close"}'
+curl -sS -X GET "$API/helpdesk/tickets/1" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+```

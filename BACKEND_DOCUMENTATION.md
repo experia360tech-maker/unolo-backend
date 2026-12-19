@@ -2,7 +2,7 @@
 
 This Laravel 12 backend supports field operations and sales through REST APIs under `/api/v1`. The web and mobile applications live separately. Work in this repository covers backend APIs, tests and documentation. Use free services or local calculations.
 
-**Verified on 2026-12-17** against `develop` at `52f5716`. The project has 103 API routes and 134 Postman requests. On PHP 8.4.1, all 58 PHPUnit tests passed with 818 assertions using in-memory SQLite. All 13 modules have implemented functionality. See [release checks](#release-checks) for outstanding verification.
+**Verified locally on 2026-12-19** on the working tree based on `97985a4`. There are 142 API routes and 198 Postman requests. PHP 8.4.1 passed 87 PHPUnit tests with 1,241 assertions on in-memory SQLite. The 64 manual requests for modules 14–16, 18–19 and 24–26 were exercised with cURL. See [release checks](#release-checks) for outstanding verification.
 
 ## Start again tomorrow
 
@@ -84,7 +84,7 @@ After local configuration changes, run `php artisan config:clear` and restart lo
 | Scheduled commands | [routes/console.php](routes/console.php) |
 | Regression coverage | [Feature tests](tests/Feature) and [phpunit.xml](phpunit.xml) |
 
-1. Public POST `/api/v1/login` returns a Sanctum bearer token and user. Public GET `/api/v1/health` needs no login.
+1. Public POST `/api/v1/companies/register` creates a company and admin. Public POST `/api/v1/login` returns a Sanctum bearer token and user. Public GET `/api/v1/health` needs no login.
 2. Protected calls send `Accept: application/json` and `Authorization: Bearer <token>`. [ActiveAccount](app/Http/Middleware/ActiveAccount.php) requires an active account with a company.
 3. The usual visibility rule gives admins company access, managers themselves and direct reports, and employees their own records. Each endpoint can impose narrower permissions. Directory changes require the admin gate. Apply equivalent checks to lists, detail pages, attachments and exports.
 4. A user is the login identity. An employee is the linked profile. Use the user ID for assignments and reporting. The employee profile holds team_id and manager_id. A manager relationship and team membership are separate.
@@ -111,6 +111,60 @@ Routes below are relative to `/api/v1`. Tables are the main data sources for eac
 | 11 | Sites — locations/geofences, locations/site-stays | geofences, site_stays, attendances | Site groups, shift restrictions and sampled time at sites |
 | 12 | Reporting — dashboard, reports/performance, reports/export, reports/daily | Uses operational tables and private CSV snapshots | Daily totals, employee reports, CSV and Excel XML |
 | 13 | Notifications — push/device | push_devices, push_deliveries | Session registration, event delivery and retry handling |
+| 14 | Payroll — payslips | payslips | Admin drafts and final publication, self-service published history |
+| 15 | Inventory — inventory/warehouses, stock, threshold, movements | warehouses, stock_balances, stock_movements | Company stock, transfers and low-stock alerts |
+| 16 | Lead management — leads, leads/pipeline, follow-ups, convert | leads, lead_follow_ups, clients, client_activities | Assignment, follow-up history, stage counts and CRM conversion |
+| 18 | Company registration — companies/register | companies, users | Public signup and first company admin |
+| 19 | Custom roles — roles, employees/{user}/custom-role, me/permissions | custom_roles, users.custom_role_id | Optional company roles restrict employee and manager API access |
+| 24 | Travel — travel, review, cancel, advance, settle | travel_requests, travel_expenses, expenses | Trip approval, recorded advance and final INR balance |
+| 25 | Audit history — audit-logs | audit_logs | Company admins can filter and inspect API activity |
+| 26 | Helpdesk — helpdesk/tickets, comments, status | tickets, ticket_events | Private tickets, admin assignment, priority and resolution history |
+
+### Helpdesk
+
+Apply the helpdesk migration. Ticket::visibleTo restricts the queue, detail and mutations to the same company and either an admin, the requester or current assignee. Reporting relationships alone grant no access. Admins assign active users with helpdesk write access and control priority. Reassignment transfers access to the full history. A former assignee retains access only if also the requester or an admin.
+
+Existing tickets are locked during changes. Each mutation and its event commit together. Resolution and reopening require notes. Previous resolutions remain in ticket_events after reopening. Closed tickets are final. The general audit log records helpdesk outcomes without copying notes. See the [helpdesk guide](FRONTEND_API.md#module-26--helpdesk).
+
+### Audit history
+
+Apply the audit_logs migration before deployment. AuditActivity records one event per matched authenticated API write response, successful company signup, logout, and successful or failed sign-in for a known company account. For failed sign-in the actor ID identifies the account targeted. Unknown accounts and malformed login input that fails before account lookup have no attribution. Reads, unauthenticated writes, background jobs and direct database edits are outside this log.
+
+The middleware stores the matched route template, HTTP method and status, actor and company IDs, UTC time, available numeric target and result IDs and recognized workflow states. It does not store credentials, headers, request bodies, field values, query strings or before-and-after snapshots. The API exposes no mutation or deletion endpoint. There is no automatic retention cutoff. Monitor growth, especially for frequent location writes.
+
+Audit insertion runs after the business response is produced. An insert failure emits an application error and preserves the original response so clients do not retry a committed action. Monitor for "Audit insert failed." This can leave gaps. Rolling back the migration drops recorded history. See the [audit API guide](FRONTEND_API.md#module-25--audit-logs).
+
+### Travel management
+
+Apply the travel migration after expenses. The travel module uses company and reporting visibility plus travel.read or travel.write for custom roles. An employee requests their own trip. A direct manager or company admin reviews it. All financial actions require a different company admin from the traveler. The same admin may approve and settle someone else's trip.
+
+The traveler can cancel before any advance is recorded. One advance up to the requested amount is supported. On or after the end date in Asia/Kolkata, an admin selects approved claims within the trip dates. Settlement locks the trip and claims in a transaction, snapshots amounts in paise and uses expense_id as the travel_expenses primary key. A duplicate claim rolls back the settlement. An empty list settles zero costs and makes any recorded advance refundable. The signed balance is approved costs less recorded advance. Settlement does not move money, add expense claims or mark claims paid. Reconcile any outside payments before finalizing. See the [travel API guide](FRONTEND_API.md#module-24--travel-management).
+
+### Custom role enforcement
+
+Apply the custom_roles migration before enabling assignments. Existing users start with a null custom_role_id and retain normal permissions. Company admins use the directory gate to manage roles. Promotion to admin clears the custom role. A role in use cannot be deleted. Clearing an assignment restores base access, which can increase permissions. Rolling back the migration removes all custom restrictions and definitions.
+
+ModuleAccess checks the matched route template after authentication and active account checks. GET and HEAD require read or write. Other methods require write. The existing gates, controller restrictions and company and reporting scopes still apply. Role changes take effect on the next authenticated request. PushDelivery rechecks push and source-module access before dispatch. See the [API guide](FRONTEND_API.md#module-19--custom-roles-and-permissions) for module groupings and combined permissions.
+
+Permissions apply to API routes. Reports can include data from several modules, including metrics for modules without direct access. Review report access separately. When adding a route, check its mapping in ModuleAccess and add coverage for assigned users.
+
+### Company registration and isolation
+
+Module 18 uses the existing companies and users schema. CompanyProvisioner creates the company and its active admin in one transaction, explicitly setting company_id before saving. The initial admin has no employee profile. Use the directory API to attach one or create additional admins. Email and employee code remain globally unique. Names can repeat across companies. Each login belongs to one company. There is no company switch or global admin role.
+
+The company-registration limiter counts five attempts per IP per minute, including invalid requests. Use a persistent cache shared by all instances and verify the client IP behind a trusted proxy. Registration activates the admin immediately without verifying mailbox or company ownership. Registration grants access only to a newly created company. Review public signup abuse controls and legacy company assignments before deployment.
+
+### Lead management
+
+Apply the leads migration after the existing CRM schema. Lead::visibleTo combines company membership with User::visibleUsers for every lead query, including pipeline totals. Reassignment moves access to the full history. Managers can assign to themselves or active direct reports. Admins can assign to active company users. Employees manage their own leads.
+
+Writes to existing leads lock the row inside a transaction. Each follow-up records a note and replaces the next scheduled date. A null date clears the schedule. Conversion requires a qualified lead and active owner. It creates a client and client_created activity, copies name, company, email, phone and owner, and records client_id and converted_at on the lead. Notes stay with the lead. Conversion is limited to once per lead. Separate leads with matching contact details can create separate clients. Lost and converted leads are terminal.
+
+### Payroll and inventory operations
+
+Apply the payroll and inventory migrations in order. Payroll stores monthly INR amounts as integer paise. Overtime uses approved minutes and the hourly rate, rounded once to the nearest paise, halves up. Admins supply all adjustments manually. A version check protects draft edits and publication. Published records retain the employee name and code and cannot be edited. Managers have the same payroll access as employees.
+
+Inventory reuses company products. Admins write and managers have company-wide read access. Employees have no access. Each movement reserves a company-unique reference and updates both sides in one transaction. A guarded debit prevents negative stock. Use a new compensating movement to correct a posted entry. Setting a threshold starts tracking an empty warehouse/product pair. Null disables the alert. Alerts are queried via GET /api/v1/inventory/stock?low=1. No push notification or automatic sales deduction occurs.
 
 ### Rules that affect multiple modules
 

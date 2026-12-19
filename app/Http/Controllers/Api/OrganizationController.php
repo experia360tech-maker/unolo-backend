@@ -2,12 +2,18 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Services\CompanyProvisioner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class OrganizationController
 {
+    public function register(Request $request, CompanyProvisioner $provisioner)
+    {
+        return response()->json($provisioner->create($request->all()), 201);
+    }
+
     public function company(Request $request)
     {
         $company = DB::table('companies')->where('id', $request->user()->company_id);

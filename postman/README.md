@@ -18,7 +18,7 @@
 
 ## Coverage
 
-134 requests cover all 103 registered API routes, including both PUT and PATCH where supported.
+198 requests cover all 142 registered API routes, including both PUT and PATCH where supported.
 
 | Folder | Contents |
 | --- | --- |
@@ -36,7 +36,43 @@
 | 08 | Demo record cleanup and per-role logout |
 | 09 | Manual role login, FCM registration, uploads, protected downloads and scheduled report |
 | 10 | Manual company name and GPS interval settings |
+| 11 | Manual payroll draft, review, publication and employee history |
+| 12 | Manual warehouse setup, threshold, receipt, transfer, issue, stock, alerts and history |
+| 13 | Manual lead assignment, follow-ups, pipeline, CRM conversion and loss |
+| 14 | Manual public company registration, login, profile, directory and logout |
+| 15 | Manual custom role setup, assignment, permission changes and cleanup |
+| 16 | Manual travel request, approval, advance, expense, settlement and cancellation |
+| 17 | Manual audit history, filters and detail |
+| 18 | Manual helpdesk ticket lifecycle and history |
 
-Folders 09 and 10 are excluded from the full demo. Send those requests individually. Device registration needs a real FCM token for live delivery. Scheduled report downloads can return 404 until enabled and generated. For details see [the frontend integration guide](../FRONTEND_API.md).
+Folders 09–18 are excluded from the full demo. Send those requests individually. Device registration needs a real FCM token for live delivery. Scheduled report downloads can return 404 until enabled and generated. For details see [the frontend integration guide](../FRONTEND_API.md).
 
 If a request fails, check the response message and failed assertion. A 401 usually needs a fresh role login. For 403 or 404 verify the selected user and record ownership. For 409 inspect the previous workflow state. For 422 inspect the field errors.
+## Payroll, inventory and lead checks
+
+Use disposable data. Sign in as admin, employee and manager with accounts in the same company. Send each folder in order. Import the updated environment or supply the variables below.
+
+- **11** Set employeeId to the employee login's user ID and choose an unused month in the draft body. Creation and review capture payslipId and payslipVersion. Publication is permanent. Check the reviewed amounts first.
+- **12** Set salesProductId to an existing company product ID. Creation captures warehouseA and warehouseB. Change warehouse names and references for repeat runs. Expect five units at each depot and only Depot A in the low-stock response.
+
+- **13** Use an admin login and set employeeId to an active employee user ID in the same company. Send requests in order on disposable data. Each creation saves leadId. Conversion saves leadClientId. The second lead demonstrates loss. The collection sets tomorrow for scheduling and due filtering.
+
+## Company registration check
+
+Send folder 14 individually on a disposable database. Set companyAdminEmail to a fresh test address and companyAdminPassword to a private 12–72 character value locally. The registration and login requests capture registeredCompanyId and companyAdminToken. Run the directory check before adding members. Logout clears the token. The company remains in the database. Clear the local password before exporting. Registration allows five attempts per minute per IP.
+
+## Custom role check
+
+Apply the migration. In folder 15 use adminToken and employeeToken for the same company. Set employeeId to the employee login's user ID. Use a disposable employee without an existing custom role because the assignment replaces any prior one. Send the requests individually in order. Creation captures customRoleId. Check that the same employee token changes from leads.read to tasks.read. Finish with restore and delete.
+
+## Travel management check
+
+Run folder 16 individually in order with employeeToken and adminToken for different users in the same disposable company. Use an employee with travel and expense write access. Use a fresh company without expense policies or adapt the Food claim and approval to its policies. The collection sets today in India and captures tripId and tripExpenseId. Expect 2017 paise owed after the 8000 paise advance. The last two requests create and cancel a separate trip.
+
+## Audit log check
+
+Apply the migration and sign in as a company admin to generate a login event. Use folder 17 with adminToken. The first request saves the newest event ID in auditLogId for the detail request. The lead filter can return an empty page if no leads have changed since migration.
+
+## Helpdesk check
+
+Use folder 18 individually in order with employeeToken, managerToken and adminToken in one disposable company. Set managerId to the manager login's user ID. Employee and manager need helpdesk write access. Creation saves ticketId. The last response should show a closed ticket with eight history entries.
