@@ -17,7 +17,7 @@ class PayrollController
         ]);
 
         return Payslip::visibleTo($request->user())->where($filters)
-            ->orderByDesc('month')->orderByDesc('id')->paginate(25);
+            ->orderByDesc('month')->orderByDesc('id')->paginate(25)->appends($filters);
     }
 
     public function show(Request $request, int $id)

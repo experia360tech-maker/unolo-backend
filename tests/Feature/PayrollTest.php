@@ -37,6 +37,15 @@ class PayrollTest extends TestCase
         $this->draft = ['user_id' => $this->employee->id, 'month' => '2026-12', 'version' => 0, 'base_paise' => 3000000, 'overtime_minutes' => 90, 'hourly_rate_paise' => 20001, 'incentives_paise' => 50000, 'deductions_paise' => 100000];
     }
 
+    public function test_pagination_preserves_filters(): void
+    {
+        $filters = ['month' => '2026-12', 'user_id' => (string) $this->employee->id];
+        $url = $this->actingAs($this->admin)->getJson(self::API.'?'.http_build_query($filters))
+            ->assertOk()->json('first_page_url');
+        parse_str(parse_url($url, PHP_URL_QUERY), $query);
+        $this->assertEquals($filters + ['page' => '1'], $query);
+    }
+
     public function test_draft_revision_rounding_and_publication(): void
     {
         $this->actingAs($this->admin);

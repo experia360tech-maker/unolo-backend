@@ -8,6 +8,12 @@ use Throwable;
 
 class HealthController
 {
+    public function home(): JsonResponse
+    {
+        $response = $this();
+        return $response->setData(['app' => config('app.name')] + $response->getData(true));
+    }
+
     public function __invoke(): JsonResponse
     {
         try {
