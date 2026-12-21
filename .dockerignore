@@ -25,6 +25,8 @@
 !artisan
 **/.env*
 **/*.pem
+!certs/
+!certs/tidb.pem
 **/*.key
 **/*firebase-adminsdk*.json
 bootstrap/cache/
