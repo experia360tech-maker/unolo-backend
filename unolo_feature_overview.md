@@ -359,3 +359,7 @@ Added distance_m, nullable confidence and result_type. Live authenticated local 
 ### Registered location matching — pending user acceptance
 
 Company geofences now support optional addresses. Reverse checks sites and visible clients before external lookup. Seven focused tests passed with 90 assertions. All 95 SQLite tests passed with 1,335 assertions. Migration rollback and reapplication passed. Disposable authenticated cURL created a sample Plan S office (201) and matched its name and address (200) with provider disabled. No production office was created. Render, native Postman and physical pin verification remain open.
+
+### TiDB locking compatibility — pending deployment and acceptance
+
+Replaced shared locks in tracking, leave, expense and sales transactions. SQLite passed 24 focused tests (383 assertions) and 96 full tests (1,343 assertions). Local authenticated Laravel requests against TiDB returned 201 for check-in and location submission and 200 for latest and live. Both reads matched the submitted coordinates, ID and entry event. The disposable transaction was rolled back and cleanup verified. Separate SQLite cURL requests confirmed committed readback. Render verification, TiDB concurrency testing and live checks of the three other workflows remain open.

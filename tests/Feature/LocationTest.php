@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\Grammars\SQLiteGrammar;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +21,33 @@ class LocationTest extends TestCase
     private function account(string $name, string $role = 'employee'): User
     {
         return User::create(['name' => $name, 'email' => $name.'@example.test', 'password' => 'testpassword', 'role' => $role, 'is_active' => true]);
+    }
+
+    public function test_tracking_without_tidb_unsupported_shared_locks(): void
+    {
+        // SQLite normally discards both lock types, masking TiDB failures.
+        $connection = DB::connection();
+        if ($connection->getDriverName() === 'sqlite') {
+            $connection->setQueryGrammar(new class($connection) extends SQLiteGrammar {
+                protected function compileLock(Builder $query, $value)
+                {
+                    if ($value === false) {
+                        throw new \LogicException('TiDB rejects LOCK IN SHARE MODE.');
+                    }
+
+                    return parent::compileLock($query, $value);
+                }
+            });
+        }
+
+        $this->actingAs($this->account('tracker'));
+        $this->postJson('/api/v1/attendance/check-in')->assertCreated();
+        $point = ['latitude' => 19.045387, 'longitude' => 73.028891];
+        $id = $this->postJson(self::BASE, $point)->assertCreated()->json('location.id');
+        $this->assertNotNull($id);
+        $this->getJson(self::BASE.'/latest')->assertOk()->assertJsonPath('id', $id);
+        $this->getJson(self::BASE.'/live')->assertOk()->assertJsonPath('data.0.location.id', $id);
+        $this->assertDatabaseHas('location_pings', ['id' => $id] + $point);
     }
 
     public function test_intervals_shift_boundaries_and_geofence_events(): void

@@ -69,7 +69,7 @@ class ExpenseController
         try {
             return DB::transaction(function () use ($r, $data, $claim, &$path) {
                 $actor = $r->user();
-                DB::table('companies')->where('id', $actor->company_id)->sharedLock()->first();
+                DB::table('companies')->where('id', $actor->company_id)->lockForUpdate()->first();
                 $user = User::lockForUpdate()->findOrFail($actor->id);
                 $expense = $claim->prepare($user, $data);
                 if ($r->hasFile('receipt')) {

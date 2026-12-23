@@ -10,7 +10,7 @@ class SiteTracking
     // Called under the attendance lock in the location transaction.
     public function record(LocationPing $point, int $companyId): array
     {
-        $zones = DB::table('geofences')->where('company_id', $companyId)->orderBy('id')->sharedLock()->get();
+        $zones = DB::table('geofences')->where('company_id', $companyId)->orderBy('id')->lockForUpdate()->get();
         $open = DB::table('site_stays')->where('attendance_id', $point->attendance_id)
             ->whereNull('end_reason')->lockForUpdate()->get()->keyBy('geofence_id');
         $events = [];

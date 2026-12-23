@@ -75,7 +75,7 @@ class SalesController
                 ->where('p.company_id', $actor->company_id)->where('c.company_id', $actor->company_id)
                 ->where('p.is_active', true)->where('c.is_active', true)
                 ->whereIn('p.id', array_column($data['items'], 'product_id'))->select('p.*')
-                ->orderBy('p.id')->sharedLock()->get()->keyBy('id');
+                ->orderBy('p.id')->lockForUpdate()->get()->keyBy('id');
             $items = [];
             $subtotal = $discount = 0;
             foreach ($data['items'] as $i => $line) {

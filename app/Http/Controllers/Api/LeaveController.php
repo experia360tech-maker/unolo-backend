@@ -51,7 +51,7 @@ class LeaveController
 
         return DB::transaction(function () use ($r, $d) {
             $actor = $r->user();
-            DB::table('companies')->where('id', $actor->company_id)->sharedLock()->first();
+            DB::table('companies')->where('id', $actor->company_id)->lockForUpdate()->first();
             $user = User::lockForUpdate()->findOrFail($actor->id);
             $policies = LeavePolicy::where('company_id', $user->company_id)->get();
             $policy = $policies->firstWhere('leave_type', '===', mb_strtolower($d['leave_type']));
