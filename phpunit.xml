@@ -1,6 +1,7 @@
 <phpunit bootstrap="tests/bootstrap.php" cacheDirectory=".phpunit.cache">
 <testsuites><testsuite name="Backend"><directory>tests/Feature</directory></testsuite></testsuites>
 <php>
+<env name="APP_CONFIG_CACHE" value="bootstrap/cache/phpunit-isolated.php" force="true"/>
 <env name="APP_ENV" value="testing" force="true"/>
 <env name="APP_KEY" value="12345678901234567890123456789012" force="true"/>
 <env name="DB_CONNECTION" value="sqlite" force="true"/>

@@ -347,3 +347,7 @@ to a shared backend:
 **Use this document as a feature-discovery and project-planning
 checklist.** Before treating any item as a confirmed Unolo feature,
 verify it against Unolo's current product pages, demo, or sales team.
+
+### Location lookup extension — tested and accepted by the user (2026-12-23)
+
+Search, autocomplete and reverse geocoding added for active accounts with location read access. Four focused tests passed (59 assertions), full SQLite suite passed (92 tests, 1,304 assertions). Four disposable SQLite cURL checks used mocked responses. Three direct Geoapify sample requests returned HTTP 200 with expected fields. Native Postman, deployment and frontend verification remain open.

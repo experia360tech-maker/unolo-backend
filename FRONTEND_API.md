@@ -1052,3 +1052,21 @@ curl -sS -X PATCH "$API/helpdesk/tickets/1/status" -H "Authorization: Bearer $AD
 curl -sS -X PATCH "$API/helpdesk/tickets/1/status" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json' -H 'Content-Type: application/json' -d '{"action":"close"}'
 curl -sS -X GET "$API/helpdesk/tickets/1" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
 ```
+
+## Location picker and current address
+
+Active signed-in users need locations.read or locations.write when restricted by a custom role. Use a bearer token and a BASE ending in /api/v1.
+
+| Screen and action | GET endpoint | Required fields |
+| --- | --- | --- |
+| Client or site picker, submit address | /locations/search | q, 3–200 characters |
+| Picker suggestions | /locations/autocomplete | q, 3–200 characters |
+| Attendance or visit, display GPS address | /locations/reverse | latitude −90…90, longitude −180…180 |
+
+200 returns data (up to five matches, one for reverse, empty if none) and attribution for display. Each match has address, latitude, longitude and optional city, state, country and postcode. Reverse results may be nearby. Keep original GPS coordinates for check-in. Errors include 401 unauthenticated, 403 denied, 422 invalid input, 429 over 30 requests per minute per user across these actions, 502 invalid provider response and 503 unavailable.
+
+```sh
+curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/locations/search?q=Delhi"
+curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/locations/autocomplete?q=Del"
+curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/locations/reverse?latitude=28.6&longitude=77.2"
+```

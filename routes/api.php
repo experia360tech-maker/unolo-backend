@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\LeadController;
 use App\Http\Controllers\Api\LeaveController;
 use App\Http\Controllers\Api\LeavePolicyController;
 use App\Http\Controllers\Api\LocationController;
+use App\Http\Controllers\Api\LocationLookupController;
 use App\Http\Controllers\Api\OrganizationController;
 use App\Http\Controllers\Api\PushDeviceController;
 use App\Http\Controllers\Api\ReportController;
@@ -136,6 +137,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/attendance/check-out', [AttendanceController::class, 'checkOut']);
         Route::get('/attendance', [AttendanceController::class, 'index']);
         Route::post('/locations', [LocationController::class, 'store']);
+        Route::get('locations/{operation}', LocationLookupController::class)
+            ->whereIn('operation', ['search', 'autocomplete', 'reverse'])
+            ->middleware('throttle:30,1,location-lookup');
         Route::get('locations/settings', [LocationController::class, 'settings']);
         Route::get('locations/live', [LocationController::class, 'live']);
         Route::get('locations/site-stays', [LocationController::class, 'stays']);

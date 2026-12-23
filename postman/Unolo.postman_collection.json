@@ -2,7 +2,7 @@
   "info": {
     "name": "Unolo Backend • API v1",
     "_postman_id": "9cbf72ae-bdeb-4f69-8ea9-d62c48ed2491",
-    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–18 are examples to send individually. See postman/README.md.",
+    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–19 are examples to send individually. See postman/README.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -10443,6 +10443,62 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "19 • Location lookup (manual)",
+      "item": [
+        {
+          "name": "Search",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/locations/search?q={{locationQuery}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Autocomplete",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/locations/autocomplete?q={{locationQuery}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Reverse",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/locations/reverse?latitude=28.6&longitude=77.2",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ]
+          }
         }
       ]
     }

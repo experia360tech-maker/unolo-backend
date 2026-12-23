@@ -44,8 +44,9 @@
 | 16 | Manual travel request, approval, advance, expense, settlement and cancellation |
 | 17 | Manual audit history, filters and detail |
 | 18 | Manual helpdesk ticket lifecycle and history |
+| 19 | Manual address search, autocomplete and reverse geocoding |
 
-Folders 09–18 are excluded from the full demo. Send those requests individually. Device registration needs a real FCM token for live delivery. Scheduled report downloads can return 404 until enabled and generated. For details see [the frontend integration guide](../FRONTEND_API.md).
+Folders 09–19 are excluded from the full demo. Send those requests individually. Device registration needs a real FCM token for live delivery. Scheduled report downloads can return 404 until enabled and generated. For details see [the frontend integration guide](../FRONTEND_API.md).
 
 If a request fails, check the response message and failed assertion. A 401 usually needs a fresh role login. For 403 or 404 verify the selected user and record ownership. For 409 inspect the previous workflow state. For 422 inspect the field errors.
 ## Payroll, inventory and lead checks
@@ -76,3 +77,7 @@ Apply the migration and sign in as a company admin to generate a login event. Us
 ## Helpdesk check
 
 Use folder 18 individually in order with employeeToken, managerToken and adminToken in one disposable company. Set managerId to the manager login's user ID. Employee and manager need helpdesk write access. Creation saves ticketId. The last response should show a closed ticket with eight history entries.
+
+### 19 • Location lookup (manual)
+
+After login, send Search, Autocomplete or Reverse individually. Set locationQuery to at least three characters. Reverse uses sample Delhi coordinates. Expect 200 with data and attribution. Cache misses use Geoapify credits. Keep the provider key on the server.

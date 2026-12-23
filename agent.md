@@ -18,3 +18,9 @@ We maintain Laravel 12 REST APIs under `/api/v1` using Sanctum and Eloquent. The
 - Use policies for record access and apply the same visibility rules to lists and related records. Test with two unrelated employees.
 - Define how disabling an account affects existing tokens. Keep employee status and login eligibility consistent.
 - Use transactions for linked user and employee changes. Test rollback and duplicate employee codes.
+
+## Location lookups
+
+- Keep the Geoapify key on the server. Use HTTP fakes for automated tests and keep Postman folder 19 manual because live lookups consume credits.
+- Preserve the original device coordinates for attendance and visit checks. Reverse geocoding may return a nearby address. Keep tracking and check-ins independent of provider availability.
+- See [backend configuration](BACKEND_DOCUMENTATION.md#geoapify-address-lookup) and [frontend contracts](FRONTEND_API.md#location-picker-and-current-address).

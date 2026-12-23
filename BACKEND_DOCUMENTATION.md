@@ -219,3 +219,9 @@ The backlog records acceptance for Modules 1â€“8 and core Module 12. Modules 9â€
 ## Frontend handoff
 
 Share [FRONTEND_API.md](FRONTEND_API.md), the [Postman collection](postman/Unolo.postman_collection.json), [Postman environment](postman/Unolo-Local.postman_environment.json), [runner instructions](postman/README.md) and [Firebase setup guide](FIREBASE_SETUP.md). Provide an accessible API base URL, test accounts through a private channel, the public Firebase web configuration and the public VAPID key. Keep the backend .env and service account JSON on the server.
+
+## Geoapify address lookup
+
+Set GEOAPIFY_API_KEY in the server environment. GEOAPIFY_BASE_URL defaults to https://api.geoapify.com. Refresh cached Laravel configuration after changes with php artisan config:cache. See [lookup contracts](FRONTEND_API.md#location-picker-and-current-address).
+
+Only explicit lookups send the search text or coordinates to Geoapify. Protect query strings in access logs. Successful results including empty lists are cached per company, operation and input for one hour. Use a persistent cache for throttling and reuse. The shared 30/minute user limit does not enforce an account-wide daily quota. No retries or redirects. Connection and total timeouts are two and five seconds. Display provider attribution. Existing writes and tracking do not trigger lookups or store lookup results.
