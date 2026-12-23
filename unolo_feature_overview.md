@@ -351,3 +351,11 @@ verify it against Unolo's current product pages, demo, or sales team.
 ### Location lookup extension — tested and accepted by the user (2026-12-23)
 
 Search, autocomplete and reverse geocoding added for active accounts with location read access. Four focused tests passed (59 assertions), full SQLite suite passed (92 tests, 1,304 assertions). Four disposable SQLite cURL checks used mocked responses. Three direct Geoapify sample requests returned HTTP 200 with expected fields. Native Postman, deployment and frontend verification remain open.
+
+### Reverse lookup distance and confidence — pending acceptance
+
+Added distance_m, nullable confidence and result_type. Live authenticated local cURL using disposable SQLite returned 200 for 19.045387, 73.028891. Geoapify returned a hotel 304.77 m away without confidence. The nearest building-only match was 549.44 m away. Plan S remains unverified. Five focused tests passed with 70 assertions. Full SQLite suite passed 93 tests with 1,315 assertions. Render and native Postman verification remain open.
+
+### Registered location matching — pending user acceptance
+
+Company geofences now support optional addresses. Reverse checks sites and visible clients before external lookup. Seven focused tests passed with 90 assertions. All 95 SQLite tests passed with 1,335 assertions. Migration rollback and reapplication passed. Disposable authenticated cURL created a sample Plan S office (201) and matched its name and address (200) with provider disabled. No production office was created. Render, native Postman and physical pin verification remain open.

@@ -45,8 +45,9 @@
 | 17 | Manual audit history, filters and detail |
 | 18 | Manual helpdesk ticket lifecycle and history |
 | 19 | Manual address search, autocomplete and reverse geocoding |
+| 20 | Manual sample office creation |
 
-Folders 09–19 are excluded from the full demo. Send those requests individually. Device registration needs a real FCM token for live delivery. Scheduled report downloads can return 404 until enabled and generated. For details see [the frontend integration guide](../FRONTEND_API.md).
+Folders 09–20 are excluded from the full demo. Send those requests individually. Device registration needs a real FCM token for live delivery. Scheduled report downloads can return 404 until enabled and generated. For details see [the frontend integration guide](../FRONTEND_API.md).
 
 If a request fails, check the response message and failed assertion. A 401 usually needs a fresh role login. For 403 or 404 verify the selected user and record ownership. For 409 inspect the previous workflow state. For 422 inspect the field errors.
 ## Payroll, inventory and lead checks
@@ -80,4 +81,8 @@ Use folder 18 individually in order with employeeToken, managerToken and adminTo
 
 ### 19 • Location lookup (manual)
 
-After login, send Search, Autocomplete or Reverse individually. Set locationQuery to at least three characters. Reverse uses sample Delhi coordinates. Expect 200 with data and attribution. Cache misses use Geoapify credits. Keep the provider key on the server.
+After login, send Search, Autocomplete or Reverse individually. Set locationQuery to at least three characters. Reverse uses the Nerul sample in locationLatitude and locationLongitude. Check data[0].distance_m, confidence and result_type when a match exists. Confidence can be null. Expect 200 with data and attribution. Cache misses use Geoapify credits. Keep the provider key on the server.
+
+### 20 • Sample office (manual write)
+
+In a disposable company only, send Register sample office as admin once, then Reverse in folder 19 with the same coordinates. Expect 201 then 200 with source geofence and distance_m 0. Delete the test geofence using its returned ID. The sample pin and radius are illustrative. A matching geofence or visible client bypasses Geoapify.

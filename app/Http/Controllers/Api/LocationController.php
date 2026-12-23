@@ -39,7 +39,7 @@ class LocationController extends Controller
 
     private const LABELS = ['site_type' => 'sometimes|in:office,warehouse,customer,other', 'site_group' => 'nullable|string|max:100'];
 
-    private const SITE = ['name' => 'required|string|max:100', 'radius_m' => 'required|integer|between:10,50000'];
+    private const SITE = ['address' => 'nullable|string|max:2000', 'name' => 'required|string|max:100', 'radius_m' => 'required|integer|between:10,50000'];
 
     public function fences(Request $r)
     {

@@ -751,7 +751,7 @@ Expect 401 without authentication, 403 for disallowed roles or manager self-assi
 
 ### Site directory and editor
 
-Admins use the existing company geofences as sites. The returned id is the geofence_id for shifts, tasks and history. POST returns 201. Supply name (up to 100 characters), latitude, longitude and radius_m (10–50000). Optional site_type accepts office, warehouse, customer or other (default for existing circles). Optional site_group is a shared label of up to 100 characters for a location or business unit. PATCH returns 200 and accepts any of these fields. Send null to clear site_group. GET returns 50 per page with optional exact site_type and site_group filters. DELETE returns 204 and preserves history.
+Admins use the existing company geofences as sites. The returned id is the geofence_id for shifts, tasks and history. POST returns 201. Supply name (up to 100 characters), latitude, longitude and radius_m (10–50000). Optional address accepts up to 2,000 characters. Send null to clear it. Optional site_type accepts office, warehouse, customer or other (default for existing circles). Optional site_group is a shared label of up to 100 characters for a location or business unit. PATCH returns 200 and accepts any of these fields. Send null to clear site_group. GET returns 50 per page with optional exact site_type and site_group filters. DELETE returns 204 and preserves history.
 
 ```bash
 curl -i "$BASE_URL/api/v1/locations/geofences" -H "Authorization: Bearer $ADMIN" -H 'Accept: application/json' \
@@ -1063,10 +1063,12 @@ Active signed-in users need locations.read or locations.write when restricted by
 | Picker suggestions | /locations/autocomplete | q, 3–200 characters |
 | Attendance or visit, display GPS address | /locations/reverse | latitude −90…90, longitude −180…180 |
 
-200 returns data (up to five matches, one for reverse, empty if none) and attribution for display. Each match has address, latitude, longitude and optional city, state, country and postcode. Reverse results may be nearby. Keep original GPS coordinates for check-in. Errors include 401 unauthenticated, 403 denied, 422 invalid input, 429 over 30 requests per minute per user across these actions, 502 invalid provider response and 503 unavailable.
+Reverse checks company geofences first, then visible clients with a visit radius and CRM read access, then Geoapify. The nearest centre inside each matching group wins. Read `data[0].source` (geofence, client or geoapify). For saved matches show `name` and `address` together, omitting duplicates when a missing address falls back to the name. Saved matches have null attribution and confidence. Their coordinates represent the saved centre. Preserve the actual GPS point.
+
+200 returns data (up to five matches, one for reverse, empty if none) and attribution for display. Each match has address, latitude, longitude and optional city, state, country and postcode. Reverse results include `distance_m` (metres from the requested GPS point to the match), `confidence` (provider score from 0 to 1 or null if unknown) and `result_type` (e.g. amenity, building, street or null). Show distant results as nearby addresses with the distance. A building match alone does not confirm the business name. Keep the original GPS pin and check-in coordinates. Errors include 401 unauthenticated, 403 denied, 422 invalid input, 429 over 30 requests per minute per user across these actions, 502 invalid provider response and 503 unavailable.
 
 ```sh
 curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/locations/search?q=Delhi"
 curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/locations/autocomplete?q=Del"
-curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/locations/reverse?latitude=28.6&longitude=77.2"
+curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/locations/reverse?latitude=19.045387&longitude=73.028891"
 ```
