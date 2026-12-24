@@ -6,6 +6,7 @@ Local HTTP checks used disposable SQLite data. Examples use Bash cURL syntax. Se
 | --- | --- | --- |
 | Sign in | POST /api/v1/login | Submit credentials once |
 | App startup or My Profile | GET /api/v1/me | Restore a signed-in session or refresh profile details |
+| Change own password | PATCH /api/v1/change-password | Submit from account settings and sign in again after success |
 | Sign out | POST /api/v1/logout | Revoke the current bearer token before clearing it locally |
 
 ## API health
@@ -36,6 +37,22 @@ HTTP 200 returns the user directly. Read `role` and `employee` at the top level.
 curl -i "$BASE_URL/api/v1/me" \
   -H 'Accept: application/json' \
   -H "Authorization: Bearer $TOKEN"
+```
+
+## Change own password
+
+PATCH `/api/v1/change-password` uses the signed-in company admin, manager or employee Bearer token, including accounts with custom roles. Only the authenticated account can be changed. Send current_password, password and password_confirmation. The new password must differ from the current password, contain at least 8 characters, fit within 72 bytes and match the confirmation. Do not send an account ID.
+
+HTTP 200 returns `{"message":"Password changed successfully. Please sign in again."}`. All API tokens for this account are revoked, including the calling token. Clear the saved token and return to sign-in. HTTP 401 means missing or invalid authentication, 403 means unavailable account or company access, 422 provides field errors including an incorrect current password, and 429 means the five requests per minute limit was reached.
+
+Use a disposable account with TOKEN, PASSWORD and NEW_PASSWORD set locally.
+
+```bash
+curl -i -X PATCH "$BASE_URL/api/v1/change-password" \
+  -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" \
+  --data-urlencode "current_password=$PASSWORD" \
+  --data-urlencode "password=$NEW_PASSWORD" \
+  --data-urlencode "password_confirmation=$NEW_PASSWORD"
 ```
 
 ## Sign out

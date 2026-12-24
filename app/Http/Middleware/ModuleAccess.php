@@ -12,7 +12,7 @@ class ModuleAccess
     {
         $role = CustomRole::forUser($request->user());
         $path = $request->route()->uri();
-        if (! $role || in_array($path, ['api/v1/me', 'api/v1/logout', 'api/v1/me/permissions'], true)) {
+        if (! $role || in_array($path, ['api/v1/me', 'api/v1/logout', 'api/v1/change-password', 'api/v1/me/permissions'], true)) {
             return $next($request);
         }
 

@@ -2,7 +2,7 @@
   "info": {
     "name": "Unolo Backend • API v1",
     "_postman_id": "9cbf72ae-bdeb-4f69-8ea9-d62c48ed2491",
-    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–28 are examples to send individually. See postman/README.md.",
+    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–29 are examples to send individually. See postman/README.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -11771,6 +11771,176 @@
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
                   "const result = pm.response.json();",
                   "pm.test(\"Profile names and code\", () => pm.expect(result.employee).to.include.keys(\"team_name\",\"manager_name\",\"employee_code\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "29 • Change own password (manual writes)",
+      "item": [
+        {
+          "name": "Company admin • Change own password",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/change-password",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{ownPasswordPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const current_password = pm.environment.get(\"ownCurrentPassword\");",
+                  "const password = pm.environment.get(\"ownNewPassword\");",
+                  "if (!current_password || !password || !pm.environment.get(\"adminToken\")) throw Error(\"Set the role token and both local password values.\");",
+                  "pm.variables.set(\"ownPasswordPayload\",JSON.stringify({current_password,password,password_confirmation:password}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Password changed\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) [\"adminToken\",\"ownCurrentPassword\",\"ownNewPassword\"].forEach(key => pm.environment.unset(key));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Manager • Change own password",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/change-password",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{ownPasswordPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const current_password = pm.environment.get(\"ownCurrentPassword\");",
+                  "const password = pm.environment.get(\"ownNewPassword\");",
+                  "if (!current_password || !password || !pm.environment.get(\"managerToken\")) throw Error(\"Set the role token and both local password values.\");",
+                  "pm.variables.set(\"ownPasswordPayload\",JSON.stringify({current_password,password,password_confirmation:password}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Password changed\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) [\"managerToken\",\"ownCurrentPassword\",\"ownNewPassword\"].forEach(key => pm.environment.unset(key));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Employee • Change own password",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/change-password",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{ownPasswordPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const current_password = pm.environment.get(\"ownCurrentPassword\");",
+                  "const password = pm.environment.get(\"ownNewPassword\");",
+                  "if (!current_password || !password || !pm.environment.get(\"employeeToken\")) throw Error(\"Set the role token and both local password values.\");",
+                  "pm.variables.set(\"ownPasswordPayload\",JSON.stringify({current_password,password,password_confirmation:password}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Password changed\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) [\"employeeToken\",\"ownCurrentPassword\",\"ownNewPassword\"].forEach(key => pm.environment.unset(key));"
                 ]
               }
             }

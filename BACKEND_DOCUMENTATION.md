@@ -92,6 +92,10 @@ After local configuration changes, run `php artisan config:clear` and restart lo
 
 Typical responses include 401 for missing authentication, 403 for forbidden actions, 404 for missing or inaccessible records, 409 for conflicting state and 422 for validation errors. Consult [FRONTEND_API.md](FRONTEND_API.md) for exact payloads and outcomes.
 
+## Company account password changes
+
+[PATCH /api/v1/change-password](FRONTEND_API.md#change-own-password) is available to active company users independently of custom module permissions. The named company-password limiter allows five requests per account per minute. Login and password updates lock the same user row so concurrent token issuance and revocation are serialized. The password update verifies the current password and commits the new hash and deletion of all Sanctum tokens together. Existing web sessions are outside this API. AuditActivity records the outcome without password values. No migration or email service is required. Run `vendor/bin/phpunit --filter ChangePasswordTest` with isolated SQLite.
+
 ## Module and database map
 
 Routes below are relative to `/api/v1`. Tables are the main data sources for each workflow. The migration files define the exact keys, indexes and deletion behavior.

@@ -118,3 +118,7 @@ Use a disposable company and sign in individually with folders 00 and 21 for adm
 ## 28 • Employee codes and bulk validation (manual writes)
 
 Use an isolated migrated database. Sign in as a company admin in folder 00. Set directoryBatch to a fresh suffix of 1–30 letters, numbers or hyphens. Set directoryPassword1, directoryPassword2 and directoryPassword3 locally to distinct disposable passwords, each at least 8 characters and at most 72 bytes. Send requests individually in order. Creation saves directoryUserId. The first preview intentionally returns two invalid rows. The second should show two valid rows. Confirm only after checking the preview. The import returns one generated code and one manual code. Check the list and profile and clear local passwords afterwards. Both runners stop before this folder.
+
+## 29 • Change own password (manual writes)
+
+Use a disposable account. Sign in first and set the matching adminToken, managerToken or employeeToken. Set ownCurrentPassword and ownNewPassword locally. Send only the matching request. The bearer token determines whose password changes. Success revokes every API token for that user and clears the selected token and both password variables locally. Update the local login password and sign in again. Both runners stop before this folder.

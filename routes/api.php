@@ -165,6 +165,7 @@ Route::prefix('v1')->group(function () {
             Route::post('employees', [$employees, 'save']);
             Route::patch('employees/{employee}', [$employees, 'save'])->whereNumber('employee');
         });
+        Route::patch('change-password', [AuthController::class, 'changePassword'])->middleware('throttle:company-password');
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
         Route::prefix('attendance')->group(function () {
