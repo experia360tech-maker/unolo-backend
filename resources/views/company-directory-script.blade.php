@@ -27,6 +27,8 @@ function resetCompanies() {
     el('directory').hidden = true;
     el('filters').reset();
     el('change').reset();
+    el('registration').close();
+    el('registrationForm').reset();
     for (const id of ['records','title','admins','history','registered','problem']) el(id).replaceChildren();
 }
 function node(tag, value, className = '') {
@@ -35,16 +37,16 @@ function node(tag, value, className = '') {
     item.textContent = value;
     return item;
 }
-async function companyRequest(path, done, body) {
+async function companyRequest(path, done, body, method) {
     const current = ++revision;
     el('error').textContent = el('problem').textContent = '';
     try {
-        const data = await api('companies' + path, JSON.parse(sessionStorage.getItem(key)).token, body);
+        const data = await api('companies' + path, JSON.parse(sessionStorage.getItem(key)).token, body, method);
         if (current === revision) done(data);
     } catch (code) {
         if (current !== revision) return;
         if (code === 401 || code === 403) return signInScreen('Session unavailable. Please sign in again.');
-        const message = code === 409 ? 'Access already changed. Close and refresh the list.'
+        const message = code instanceof Error && !(code instanceof TypeError) ? code.message : code === 409 ? 'Access already changed. Close and refresh the list.'
             : code === 404 ? 'Company no longer available.'
             : code === 422 ? 'Check the fields and enter a valid reason.'
             : 'Could not load company data. Please try again.';
@@ -70,7 +72,7 @@ function loadCompanies(number) {
             const row = node('button','','entry');
             const title = node('strong',company.name);
             const created = company.created_at ? reportDate(company.created_at.slice(0,10)) : '—';
-            row.append(title,node('span','#'+company.id,'companyId'),node('span',company.accounts_count,company.accounts_count === 1 ? 'accountTotal single' : 'accountTotal'),
+            row.append(title,node('span',company.accounts_count,company.accounts_count === 1 ? 'accountTotal single' : 'accountTotal'),
                 node('span',company.admins_count,company.admins_count === 1 ? 'adminTotal single' : 'adminTotal'),node('span',created,'createdDate'),
                 node('i',company.status,'badge '+company.status),node('em','⋮'));
             row.onclick = () => openCompany(company.id);
@@ -81,8 +83,10 @@ function loadCompanies(number) {
 function showCompany(company) {
     el('companyBody').hidden = el('badge').hidden = false;
     el('manage').onclick = () => navigate('accounts', company);
+    const deleted = company.status === 'deleted';
+    el('manage').hidden = el('removeCompany').hidden = deleted;
     const suspend = company.status === 'active';
-    const action = suspend ? 'Suspend' : 'Reactivate';
+    const action = deleted ? 'Restore' : suspend ? 'Suspend' : 'Reactivate';
     el('title').textContent = company.name;
     el('title').focus({preventScroll:true});
     el('registered').textContent = 'ID ' + company.id + ' · ' + (company.created_at ? 'Registered '+company.created_at.slice(0,10) : 'Registration date unavailable');
@@ -92,7 +96,7 @@ function showCompany(company) {
     if (!company.admins.length) el('admins').textContent = 'No admins assigned.';
     el('history').replaceChildren(...company.changes.map(c => node('p',c.created_at+' · '+c.actor+' · '+c.status+' — '+c.reason)));
     if (!company.changes.length) el('history').textContent = 'No changes recorded.';
-    el('effect').textContent = suspend ? 'Blocks all company users and revokes their API tokens.' : 'Restores access for active users. Revoked tokens stay invalid.';
+    el('effect').textContent = deleted ? 'Restores the company as suspended. Reactivate separately to enable sign-in.' : suspend ? 'Blocks all company users and revokes their API tokens.' : 'Restores access for active users. Revoked tokens stay invalid.';
     el('apply').textContent = action + ' company';
     el('apply').className = suspend ? 'primary danger' : 'primary';
     el('reason').value = '';
@@ -100,15 +104,59 @@ function showCompany(company) {
         event.preventDefault();
         const reason = el('reason').value.trim();
         if (!reason) return el('problem').textContent = 'Enter a reason.';
-        if (!confirm(action + ' ' + company.name + '? ' + el('effect').textContent)) return;
+        const remove = event.submitter === el('removeCompany');
+        const message = remove ? 'Delete '+company.name+' (#'+company.id+')? Access will be blocked and API tokens revoked. Records are retained. Restore from the Deleted filter.'
+            : action + ' ' + company.name + '? ' + el('effect').textContent;
+        if (!confirm(message)) return;
+        el('removeCompany').disabled = true;
         el('apply').disabled = true;
-        await companyRequest('/'+company.id+'/status', showCompany, {
+        if (remove || deleted) {
+            await companyRequest('/'+company.id+(deleted ? '/restore' : ''), showCompany, {reason}, deleted ? 'POST' : 'DELETE');
+        } else await companyRequest('/'+company.id+'/status', showCompany, {
             status:suspend ? 'suspended' : 'active', reason
         });
-        el('apply').disabled = false;
+        el('removeCompany').disabled = el('apply').disabled = false;
     };
 }
 el('filters').onsubmit = event => { event.preventDefault(); loadCompanies(1); };
 el('state').onchange = () => loadCompanies(1);
 el('prev').onclick = () => loadCompanies(page - 1);
 el('next').onclick = () => loadCompanies(page + 1);
+
+const registration = el('registration');
+const registrationForm = el('registrationForm');
+el('registerCompany').onclick = () => {
+    el('registrationError').textContent = '';
+    registration.showModal();
+};
+el('cancelRegistration').onclick = () => registration.close();
+registration.onclose = () => registrationForm.reset();
+registration.oncancel = event => {
+    if (el('createCompany').disabled) event.preventDefault();
+};
+registrationForm.onsubmit = async event => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(registrationForm));
+    const error = el('registrationError');
+    error.textContent = '';
+    if (data.password !== data.password_confirmation) {
+        error.textContent = 'Passwords do not match.';
+        return;
+    }
+    const current = ++revision;
+    el('createCompany').disabled = el('cancelRegistration').disabled = true;
+    try {
+        const result = await api('companies', JSON.parse(sessionStorage.getItem(key)).token, data, 'POST');
+        if (current !== revision) return;
+        registration.close();
+        el('filters').reset();
+        page = 1;
+        openCompany(result.company.id);
+    } catch (code) {
+        if (current !== revision) return;
+        if (code === 401 || code === 403) return signInScreen('Session unavailable. Please sign in again.');
+        error.textContent = code instanceof Error && !(code instanceof TypeError) ? code.message : 'Could not confirm registration. Check the company list before retrying.';
+    } finally {
+        el('createCompany').disabled = el('cancelRegistration').disabled = false;
+    }
+};

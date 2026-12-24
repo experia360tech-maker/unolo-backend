@@ -20,6 +20,12 @@ class SuperAdminTest extends TestCase
     {
         $this->createAdmin();
         $this->get('/super-admin')->assertOk()->assertViewIs('super-admin')
+            ->assertSee('data-page="workforce"', false)->assertSee('Employee Overview')
+            ->assertSee('data-page="health"', false)->assertSee('System Health')
+            ->assertSee('id="workRows"', false)->assertSee('id="healthCards"', false)
+            ->assertSee('aria-controls="registrationPassword"', false)
+            ->assertSee('aria-controls="registrationConfirmation"', false)
+            ->assertDontSee('<span>ID</span>', false)
             ->assertSee('Sign in')->assertSee('autocomplete="current-password"', false)
             ->assertSee('data-page="support"', false)->assertSee('Support management')
             ->assertSee('id="supportCompose"', false)->assertSee('Resolve ticket')->assertSee('Reopen ticket')

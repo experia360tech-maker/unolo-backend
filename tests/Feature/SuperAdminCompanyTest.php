@@ -60,6 +60,9 @@ class SuperAdminCompanyTest extends TestCase
                 $this->withToken($token);
             }
             $expected = $token ? 403 : 401;
+            $this->postJson(self::API)->assertStatus($expected);
+            $this->deleteJson($this->path)->assertStatus($expected);
+            $this->postJson($this->path.'/restore')->assertStatus($expected);
             $this->getJson(self::API)->assertStatus($expected);
             $this->getJson($this->path)->assertStatus($expected);
             $this->patchJson($this->path.'/status', self::SUSPEND)->assertStatus($expected);
@@ -105,5 +108,47 @@ class SuperAdminCompanyTest extends TestCase
         $this->withToken($old)->getJson('/api/v1/me')->assertUnauthorized();
         $this->postJson('/api/v1/login', self::LOGIN)->assertOk();
         $this->assertFalse($member->fresh()->is_active);
+    }
+
+    public function test_company_registration_and_duplicate_email(): void
+    {
+        $this->withToken($this->platform);
+        $data = ['company_name' => 'New', 'admin_name' => 'Admin', 'email' => 'first@example.test',
+            'password' => 'disposable-only', 'password_confirmation' => 'disposable-only', 'status' => 'suspended'];
+        $this->postJson(self::API, ['password_confirmation' => 'bad'] + $data)->assertJsonValidationErrors('password');
+        $result = $this->postJson(self::API, $data)->assertCreated()->assertJsonPath('company.status', 'suspended')
+            ->assertJsonPath('admin.role', 'admin')->assertJsonMissingPath('admin.password');
+        $id = $result->json('company.id');
+        $this->assertSame($id, $result->json('admin.company_id'));
+        $this->assertFalse(User::findOrFail($result->json('admin.id'))->hasCompanyAccess());
+        $this->postJson(self::API, $data)->assertJsonValidationErrors('email');
+        $this->assertSame(1, DB::table('companies')->where('name', 'New')->count());
+        $this->assertDatabaseHas('platform_audit_logs', ['event' => 'company_create', 'company_id' => $id]);
+    }
+
+    public function test_recoverable_deletion_and_explicit_reactivation(): void
+    {
+        $this->withToken($this->platform);
+        $this->owner->createToken('original');
+        $reason = ['reason' => 'Tenant request'];
+        $this->deleteJson($this->path)->assertJsonValidationErrors('reason');
+        $this->deleteJson(self::API.'/99999', $reason)->assertNotFound();
+        $this->postJson($this->path.'/restore', $reason)->assertConflict();
+        $this->deleteJson($this->path, $reason)->assertOk()->assertJsonPath('status', 'deleted');
+        $this->assertFalse($this->owner->hasCompanyAccess());
+        $this->assertSame(0, $this->owner->tokens()->count());
+        $this->getJson(self::API.'?search=Stars')->assertJsonPath('total', 0);
+        $this->getJson(self::API.'?status=deleted')->assertJsonPath('total', 1);
+        $this->getJson('/api/v1/super-admin/employee-overview?search=Stars')->assertJsonPath('total', 0);
+        $this->getJson('/api/v1/super-admin/company-admins')->assertJsonPath('total', 0);
+        $this->deleteJson($this->path, $reason)->assertConflict();
+        $this->patchJson($this->path.'/status', self::SUSPEND)->assertConflict();
+        $this->postJson($this->path.'/restore', $reason)->assertJsonPath('status', 'suspended');
+        $this->assertFalse($this->owner->hasCompanyAccess());
+        $this->patchJson($this->path.'/status', ['status' => 'active'] + $reason)->assertOk();
+        $this->assertTrue($this->owner->hasCompanyAccess());
+        foreach (['company_delete', 'company_restore'] as $event) {
+            $this->getJson('/api/v1/super-admin/audit-logs?event='.$event)->assertOk()->assertJsonPath('total', 1);
+        }
     }
 }

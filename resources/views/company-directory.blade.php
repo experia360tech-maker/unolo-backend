@@ -41,7 +41,7 @@ textarea{width:100%;height:78px;padding:10px}
 .listing #records,.listing #adminList{border:0;border-radius:0}
 .listing .columns,.listing .entry{display:grid;align-items:center;gap:12px;padding:18px 16px;font-size:15px;border-bottom:1px solid #e3e5e4}
 .listing .columns{font-size:14px;font-weight:600}
-#directory .listing :is(.columns,.entry){grid-template-columns:minmax(155px,1fr) 7% 11% 9% 16% 13% 62px}
+#directory .listing :is(.columns,.entry){grid-template-columns:minmax(155px,1fr) 11% 9% 16% 13% 62px}
 #accounts .listing :is(.columns,.entry){grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) 16% 62px}
 .listing .entry strong{font-weight:450;text-decoration:underline;text-underline-offset:3px}
 .listing .entry span{color:#242424}
@@ -59,7 +59,8 @@ textarea{width:100%;height:78px;padding:10px}
 .listing .columns{display:none}
 #directory .listing .entry,#accounts .listing .entry{grid-template-columns:minmax(0,1fr) auto;font-size:14px;gap:8px}
 #directory .listing .entry strong{grid-column:1}
-#directory .listing .entry .companyId{grid-row:1;grid-column:2;text-align:right}
+#directory .listing .entry .badge{grid-row:1;grid-column:2}
+#directory .listing .entry .adminTotal{display:block;text-align:right}
 #directory .listing .entry .accountTotal{display:block}
 .accountTotal:after{content:' accounts'}
  .adminTotal:after{content:' admins'}
@@ -82,16 +83,39 @@ textarea{width:100%;height:78px;padding:10px}
 #company #backCompanies{margin-bottom:16px}
 #company textarea{padding:12px;height:90px}
 @media(max-width:850px){#company .panels{grid-template-columns:1fr}}
+#registerCompany{width:auto;margin:0 0 16px auto;padding:0 18px;height:44px}
+#registration label{display:block;margin:12px 0 0;font-size:14px}
+#registration input,#registration select{width:100%;margin:5px 0 0;padding:0 12px;height:44px;border:1px solid #cbd6d1;border-radius:10px;background:white;color:inherit;font:inherit}
+#registration .secret-field{margin-top:5px}
+#registration .secret-field input{margin:0;padding-right:50px}
+#registrationError,#company #removeCompany,.badge.deleted{color:#a33624}
+#company #removeCompany{border:1px solid #e8bfb6;border-radius:12px;width:100%;min-height:44px;margin-top:12px;font-weight:600}
 </style>
 <div id="directory" hidden>
 
+    <button id="registerCompany" class="primary">+ Register company</button>
+    <dialog class="account-dialog" id="registration" aria-labelledby="registrationTitle">
+        <div class="split"><h3 id="registrationTitle">Register company</h3><button type="button" class="dismiss" id="cancelRegistration" aria-label="Close">✕</button></div>
+        <form id="registrationForm">
+            <label>Company name<input name="company_name" required maxlength="160" autocomplete="organization"></label>
+            <label>Company status<select name="status"><option value="active">Active</option><option value="suspended">Suspended</option></select></label>
+            <label>First admin name<input name="admin_name" required maxlength="160" autocomplete="off"></label>
+            <label>Admin email<input name="email" type="email" required maxlength="255" autocomplete="off"></label>
+            <label for="registrationPassword">Password (12–72 characters)</label>
+            <x-platform-password id="registrationPassword" name="password" required minlength="12" maxlength="72" autocomplete="new-password" />
+            <label for="registrationConfirmation">Confirm password</label>
+            <x-platform-password id="registrationConfirmation" name="password_confirmation" required maxlength="72" autocomplete="new-password" />
+            <p id="registrationError" role="alert"></p>
+            <button id="createCompany" class="primary">Create company and admin</button>
+        </form>
+    </dialog>
     <form class="tools" id="filters">
         <input id="query" type="search" aria-label="Company name or admin email" placeholder="Company name or admin email" maxlength="255">
-        <select id="state" aria-label="Company status"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option></select>
+        <select id="state" aria-label="Company status"><option value="">All except deleted</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deleted">Deleted</option></select>
         <button class="primary">Search</button>
     </form>
     <div class="listing">
-    <div class="columns"><span>Company</span><span>ID</span><span>Accounts</span><span>Admins</span><span>Registered</span><span>Status</span><span>Actions</span></div>
+    <div class="columns"><span>Company</span><span>Accounts</span><span>Admins</span><span>Registered</span><span>Status</span><span>Actions</span></div>
     <div id="records" aria-live="polite"></div>
     <div class="pager"><span id="count"></span><button id="prev">Previous</button><button id="next">Next</button></div></div>
 </div>
@@ -117,6 +141,7 @@ textarea{width:100%;height:78px;padding:10px}
                 <label for="reason">Reason for change</label>
                 <textarea id="reason" required maxlength="300"></textarea>
                 <button id="apply" class="primary"></button>
+                <button id="removeCompany" type="submit">Delete company</button>
             </form>
             <p id="problem" role="alert"></p>
         </div>

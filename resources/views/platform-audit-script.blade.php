@@ -3,6 +3,7 @@ const eventNames = {
     write:'Write', write_failed:'Failed write', admin_create:'Create admin', admin_update:'Update admin',
     password_change:'Change own password', admin_password_reset:'Reset admin password',
     support_reply:'Reply to ticket', support_resolve:'Resolve ticket', support_reopen:'Reopen ticket',
+    company_create:'Register company', company_delete:'Delete company', company_restore:'Restore company',
     access_change:'Access change attempt', suspend:'Suspend company', reactivate:'Reactivate company'
 };
 const sources = {company:'Company API', platform:'Platform API', access:'Access history'};

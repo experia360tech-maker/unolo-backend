@@ -315,3 +315,16 @@ Apply `php artisan migrate` before serving [support routes](FRONTEND_API.md#supe
 Active company admins share their company's inbox. Active platform operators with the platform token ability can read and respond across companies, including suspended companies. Company access checks still apply to company users. The authenticated account supplies the author and company on creation. Each change locks the ticket and appends a message in the same transaction. Resolution text remains in history after reopening.
 
 Company writes use the existing company audit middleware. Platform writes use resource support and events support_reply, support_resolve and support_reopen. Filters accept these events. Audit rows omit message text and use the ticket ID as record_id. Missing tickets have no company attribution. Run `vendor/bin/phpunit --filter SupportTest` for focused coverage.
+
+## Super Admin monitoring
+
+Run `php artisan migrate` before serving traffic. The migration creates api_minutes and Laravel's standard failed_jobs table. Check for a manually provisioned failed_jobs table before migration. Both endpoints require an active platform token and disable response caching.
+
+- GET /api/v1/super-admin/employee-overview counts user roles and disabled accounts by company, including companies without users. See FRONTEND_API.md for filters and overlap.
+- GET /api/v1/super-admin/system-health checks SELECT 1 and reads aggregate measurements. Sanctum needs the database before the controller runs. Use public GET /api/v1/health for outages that prevent authentication.
+- MeasureApi records matched v1 requests through response creation, excluding streaming, transmission and metric writes. The current UTC minute and 14 previous minutes include earlier health requests. Each request normally adds one atomic database update. The first write in a new minute prunes old buckets. Collection is best effort and contains no request bodies or identities.
+- Database-backed queue failure counts cover retained records and the last 24 hours. Retries and pruning can reduce counts. Unsupported or inaccessible failure stores return null. Job payloads and traces are never returned. Any retained failure, recent 5xx or unavailable counter degrades status.
+
+## Super Admin company lifecycle
+
+Registration uses CompanyProvisioner inside a transaction and supports an initially suspended company. The public registration flow is unchanged. Recoverable deletion uses the existing companies.status value deleted. Company records, users, unique email reservations and historical analytics remain intact. The normal directory, employee overview, dashboard and company admin lists exclude deleted companies. Login requires active status. Deletion revokes company API tokens and blocks admin writes. Restore moves deleted to suspended. Explicit reactivation is required. Access changes and reasons are transactional. Audit filters include company_create, company_delete and company_restore. No permanent removal or additional schema migration is included for this feature.

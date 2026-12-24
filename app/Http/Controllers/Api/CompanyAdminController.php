@@ -16,8 +16,8 @@ class CompanyAdminController
 {
     public function dashboard()
     {
-        $companies = DB::table('companies');
-        $admins = User::where('role', 'admin');
+        $companies = DB::table('companies')->where('status', '!=', 'deleted');
+        $admins = User::where('role', 'admin')->whereIn('company_id', (clone $companies)->select('id'));
 
         return response()->json([
             'companies' => $companies->count(),
@@ -37,7 +37,7 @@ class CompanyAdminController
             'page' => 'sometimes|integer|min:1|max:1000000',
         ]);
         $admins = User::join('companies', 'users.company_id', '=', 'companies.id')
-            ->where('users.role', 'admin')
+            ->where('companies.status', '!=', 'deleted')->where('users.role', 'admin')
             ->select(['users.id', 'users.company_id', 'users.name', 'users.email', 'users.is_active',
                 'companies.name as company', 'companies.status as company_status']);
         if (isset($data['company_id'])) {
@@ -58,7 +58,7 @@ class CompanyAdminController
     {
         try {
             $user = DB::transaction(function () use ($request, $company, $admin) {
-                abort_unless(DB::table('companies')->lockForUpdate()->find($company), 404);
+                abort_unless(DB::table('companies')->where('status', '!=', 'deleted')->lockForUpdate()->find($company), 404);
                 $user = $admin === null ? new User : User::where('company_id', $company)
                     ->where('role', 'admin')->lockForUpdate()->findOrFail($admin);
                 $required = $admin === null ? 'required' : 'sometimes';

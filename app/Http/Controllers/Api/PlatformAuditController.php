@@ -17,12 +17,13 @@ class PlatformAuditController
         $platform = DB::table('platform_audit_logs as a')
             ->leftJoin('super_admins as u', 'u.id', '=', 'a.actor_id')
             ->selectRaw("'platform', a.id, a.company_id, a.actor_id, u.name, a.event, a.method, a.route, a.record_id, a.http_status, a.created_at,
-                CASE WHEN a.event IN ('support_reply', 'support_resolve', 'support_reopen') THEN 'support' WHEN a.company_id IS NULL THEN 'session' WHEN a.event = 'access_change' THEN 'companies' ELSE 'company-admins' END");
+                CASE WHEN a.event IN ('support_reply', 'support_resolve', 'support_reopen') THEN 'support' WHEN a.event = 'company_create' THEN 'companies' WHEN a.company_id IS NULL THEN 'session' WHEN a.event = 'access_change' THEN 'companies' ELSE 'company-admins' END");
         $access = DB::table('company_access_changes as a')
             ->leftJoin('super_admins as u', 'u.id', '=', 'a.super_admin_id')
             ->selectRaw("'access', a.id, a.company_id, a.super_admin_id, u.name,
-                CASE WHEN a.status = 'active' THEN 'reactivate' ELSE 'suspend' END,
-                'PATCH', 'api/v1/super-admin/companies/{id}/status', a.company_id, 200, a.created_at, 'companies'");
+                CASE WHEN a.status = 'active' THEN 'reactivate' WHEN a.status = 'deleted' THEN 'company_delete' WHEN a.status = 'restored' THEN 'company_restore' ELSE 'suspend' END,
+                CASE a.status WHEN 'deleted' THEN 'DELETE' WHEN 'restored' THEN 'POST' ELSE 'PATCH' END,
+                CASE a.status WHEN 'deleted' THEN 'api/v1/super-admin/companies/{id}' WHEN 'restored' THEN 'api/v1/super-admin/companies/{id}/restore' ELSE 'api/v1/super-admin/companies/{id}/status' END, a.company_id, 200, a.created_at, 'companies'");
 
         return DB::query()->fromSub($company->unionAll($platform)->unionAll($access), 'events')
             ->leftJoin('companies as c', 'c.id', '=', 'events.company_id')
@@ -35,7 +36,7 @@ class PlatformAuditController
             'source' => 'sometimes|in:company,platform,access',
             'company_id' => 'sometimes|integer|min:1',
             'actor_id' => 'sometimes|integer|min:1',
-            'event' => 'sometimes|in:login,login_failed,logout,registration,write,write_failed,admin_create,admin_update,password_change,admin_password_reset,access_change,suspend,reactivate,support_reply,support_resolve,support_reopen',
+            'event' => 'sometimes|in:login,login_failed,logout,registration,write,write_failed,admin_create,admin_update,password_change,admin_password_reset,company_create,company_delete,company_restore,access_change,suspend,reactivate,support_reply,support_resolve,support_reopen',
             'outcome' => 'sometimes|in:success,failure',
             'search' => 'sometimes|string|max:120',
             'from' => 'sometimes|date_format:Y-m-d',

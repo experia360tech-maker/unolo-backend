@@ -415,3 +415,11 @@ Isolated SQLite passed 14 focused tests with 193 assertions, all 132 tests with 
 ## Company account password changes — Awaiting user acceptance
 
 Company admins, managers and employees can [change their own password](FRONTEND_API.md#change-own-password) after sign-in. All API tokens for that account are revoked on success. No migration required. Six focused tests passed with 63 assertions and all 138 tests passed with 1,933 assertions on isolated SQLite. All 19 disposable HTTP checks passed, including login with the new password for each role. Native Postman and deployed application verification remain open.
+
+## Super Admin Employee Overview and System Health — Awaiting user acceptance
+
+Added company role and disabled account counts, 15-minute API timings and server errors, database probe and retained queue failures. Isolated SQLite passed 4 focused tests (34 assertions), 142 regression tests (1,967 assertions) and both localhost cURL checks. Deployment migration, production database performance under load and user acceptance remain unverified.
+
+## Super Admin company registration and recovery — Awaiting user acceptance
+
+Added first-admin registration, recoverable deletion, deleted filter, restore to suspended and audit actions. SQLite passed 6 focused tests (89 assertions) and 144 regression tests (2,013 assertions). Disposable localhost cURL verified creation, deletion and restore. Chrome verified registration through reactivation. Production database and user acceptance remain unverified.

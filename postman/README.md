@@ -122,3 +122,11 @@ Use an isolated migrated database. Sign in as a company admin in folder 00. Set 
 ## 29 • Change own password (manual writes)
 
 Use a disposable account. Sign in first and set the matching adminToken, managerToken or employeeToken. Set ownCurrentPassword and ownNewPassword locally. Send only the matching request. The bearer token determines whose password changes. Success revokes every API token for that user and clears the selected token and both password variables locally. Update the local login password and sign in again. Both runners stop before this folder.
+
+## 30 • Super Admin monitoring (manual)
+
+Sign in using folder 21. Send both GET requests with superAdminToken. Set platformOverviewPage to 1 initially. Optionally append search or company_id. Check the health response after the overview request to see a timing sample. Neither request requires a company token.
+
+## 31 • Company registration and recovery (manual writes)
+
+Use a disposable database and sign in through folder 21. Set registrationEmail to a unique test address and registrationPassword to a local 12–72 character password. Send registration, check the response and copy only the new company.id to recoveryCompanyId. Clear the password. Send deletion, list deleted companies, then restore. Expect suspended status. Reactivation is separate in folder 22. Keep this folder out of runners.

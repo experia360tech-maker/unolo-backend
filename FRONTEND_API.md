@@ -1273,3 +1273,46 @@ curl -H "$A" "$C"
 curl -H "$A" "$C/$ID"
 curl --json '{"message":"The invoice still looks incomplete."}' -H "$A" "$C/$ID/reopen"
 ```
+
+## Super Admin monitoring
+
+Both screens require an active Super Admin with a platform bearer token. Missing authentication returns 401 and company accounts receive 403.
+
+### Employee Overview
+
+Load or filter companies with `GET /api/v1/super-admin/employee-overview`. Optional parameters are `search` (company name, up to 255 characters), `company_id` (positive integer) and `page` (1–1000000). Invalid filters return 422. Results include suspended and empty companies, 20 per page. Each row in `data` has `id`, `name`, `status`, `employees_count`, `managers_count` and `inactive_users_count`. Both role counts include disabled users. Inactive users include disabled company admins and overlap with the role counts. No matches return an empty list.
+
+```sh
+curl -fsS "$BASE_URL/api/v1/super-admin/employee-overview?page=1" -H "Authorization: Bearer $SUPER_ADMIN_TOKEN" -H 'Accept: application/json'
+```
+
+### System Health
+
+Refresh with `GET /api/v1/super-admin/system-health`. Read `database.connected` and `database.latency_ms`, `api.window_minutes`, `api.requests`, `api.average_ms`, `api.server_errors`, `failed_jobs.total` and `failed_jobs.last_24h`. Null means unavailable or no timing samples. HTTP 200 returns status `ok` or `degraded` when there are server errors, retained failed jobs or unavailable counters. A failed database probe returns 503 with status `unavailable`.
+
+```sh
+curl -sS "$BASE_URL/api/v1/super-admin/system-health" -H "Authorization: Bearer $SUPER_ADMIN_TOKEN" -H 'Accept: application/json'
+```
+
+## Super Admin company registration and recovery
+
+Use Companies with an active Super Admin platform token. All paths below are relative to /api/v1/super-admin.
+
+| Action | Endpoint | Fields and outcome |
+|---|---|---|
+| Register company | POST /companies | company_name and admin_name (up to 160 characters), unique email, password (12–72 characters), password_confirmation, optional status active (default) or suspended. Returns 201 with company and admin. |
+| Delete company | DELETE /companies/{id} | Required reason up to 300 characters. Returns 200 with deleted status. Retains records and revokes company API tokens. |
+| Find deleted companies | GET /companies?status=deleted | Returns paginated companies. Default listing excludes deleted companies. |
+| Restore | POST /companies/{id}/restore | Required reason up to 300 characters. Returns 200 with suspended status. Reactivate through PATCH /companies/{id}/status to allow sign-in. |
+
+Expect 401 for missing authentication, 403 for company accounts, 404 for unknown IDs, 409 for invalid transitions and 422 for invalid fields.
+
+```sh
+companies="$BASE_URL/api/v1/super-admin/companies"
+auth="Authorization: Bearer $SUPER_ADMIN_TOKEN"
+curl -fsS -H "$auth" --json @registration.json "$companies"
+# Set COMPANY_ID to the returned disposable company.id before continuing.
+curl -fsS -H "$auth" -X DELETE --json '{"reason":"Test removal"}' "$companies/${COMPANY_ID:?}"
+curl -fsS -H "$auth" -H 'Accept: application/json' "$companies?status=deleted"
+curl -fsS -H "$auth" --json '{"reason":"Test recovery"}' "$companies/${COMPANY_ID:?}/restore"
+```

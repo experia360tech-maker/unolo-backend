@@ -44,7 +44,7 @@ use App\Http\Middleware\PlatformAudit;
 use App\Http\Controllers\Api\PlatformAuditController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('v1')->group(function () {
+Route::prefix('v1')->middleware(\App\Http\Middleware\MeasureApi::class)->group(function () {
     Route::prefix('super-admin')->controller(SuperAdminAuthController::class)->group(function () {
         Route::post('login', 'login')->middleware(['throttle:super-admin-login', PlatformAudit::class]);
         Route::middleware(['auth:sanctum', RequireSuperAdmin::class, PlatformAudit::class])->group(function () {
@@ -57,11 +57,16 @@ Route::prefix('v1')->group(function () {
                 Route::post('{ticket}/resolve', 'change')->whereNumber('ticket');
                 Route::post('{ticket}/reopen', 'change')->whereNumber('ticket');
             });
+            Route::get('employee-overview', [SuperAdminCompanyController::class, 'employeeOverview']);
+            Route::get('system-health', \App\Http\Controllers\Api\SystemHealthController::class);
             Route::get('analytics', [PlatformAnalyticsController::class, '__invoke']);
             Route::get('dashboard', [CompanyAdminController::class, 'dashboard']);
             Route::get('company-admins', [CompanyAdminController::class, 'index']);
             Route::post('companies/{company}/admins', [CompanyAdminController::class, 'save'])->whereNumber('company');
             Route::patch('companies/{company}/admins/{admin}', [CompanyAdminController::class, 'save'])->whereNumber(['company', 'admin']);
+            Route::post('companies', [SuperAdminCompanyController::class, 'store']);
+            Route::delete('companies/{id}', [SuperAdminCompanyController::class, 'destroy'])->whereNumber('id');
+            Route::post('companies/{id}/restore', [SuperAdminCompanyController::class, 'restore'])->whereNumber('id');
             Route::get('companies', [SuperAdminCompanyController::class, 'index']);
             Route::get('companies/{id}', [SuperAdminCompanyController::class, 'show'])->whereNumber('id');
             Route::patch('companies/{id}/status', [SuperAdminCompanyController::class, 'status'])->whereNumber('id');

@@ -5,6 +5,8 @@ const introductions = {
     dashboard:'Review company registrations and administrator access across FieldSphere.',
     directory:'Find a company, view its administrators, or change its access to FieldSphere.',
     accounts:'Create administrator accounts and manage who can sign in to each company.',
+    workforce:'Compare employee and manager counts across companies, including suspended companies.',
+    health:'Review API performance, database connectivity and failed jobs. Refresh for the latest readings.',
     analytics:'Explore company registrations and sign-in activity over time.',
     support:'Review company tickets, reply to administrators and resolve requests.',
     audit:'Review account activity, company access changes and API results.'
@@ -20,6 +22,8 @@ el('refreshView').onclick = () => {
     if (screenName === 'directory') loadCompanies(page);
     if (screenName === 'accounts') loadAdmins(adminPage);
     if (screenName === 'dashboard') loadDashboard();
+    if (screenName === 'workforce') loadWorkforce(workPage);
+    if (screenName === 'health') loadHealth();
     if (screenName === 'analytics') loadAnalytics();
     if (screenName === 'support') refreshSupport();
     if (screenName === 'audit') loadAudit(auditPage);
@@ -41,6 +45,7 @@ function resetPlatform() {
     clearSupport();
     clearAudit();
     resetAnalytics();
+    resetMonitoring();
     menu(false);
     el('identity').open = false;
     el('passwordDialog').close();
@@ -71,6 +76,11 @@ function navigate(target, company = null, preserve = false) {
     window.scrollTo(0,0);
     if (details) loadCompany(company);
     if (target === 'dashboard') loadDashboard();
+    if (target === 'workforce') {
+        if (!preserve) el('workFilters').reset();
+        loadWorkforce(preserve ? workPage : 1);
+    }
+    if (target === 'health') loadHealth();
     if (target === 'analytics') loadAnalytics();
     if (target === 'support') loadSupport(1);
     if (target === 'audit') loadAudit(1);

@@ -159,6 +159,10 @@ async function api(action, token, body, method) {
         },
         body: JSON.stringify(body)
     });
+    if (action === 'system-health' && response.status === 503) {
+        const data = await response.json();
+        if (data.database?.connected === false) return data;
+    }
     if (!response.ok) {
         if (method && [409,422].includes(response.status)) {
             const data = await response.json();
@@ -233,6 +237,7 @@ el('confirmLogout').onclick = () => {
 @include('platform-analytics-script')
 @include('platform-support-script')
 @include('platform-audit-script')
+@include('platform-monitoring-script')
 function restore() {
     resetCompanies();
     el('profile').hidden = true;

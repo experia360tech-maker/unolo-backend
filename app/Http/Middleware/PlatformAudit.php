@@ -21,7 +21,8 @@ class PlatformAudit
             $route = $request->route()->uri();
             $ok = $response->isSuccessful();
             $login = $route === 'api/v1/super-admin/login';
-            $access = str_ends_with($route, '/status');
+            $registration = $route === 'api/v1/super-admin/companies';
+            $access = str_ends_with($route, '/status') || $request->isMethod('DELETE') || str_ends_with($route, '/restore');
             // Successful company transitions already have a transactional history entry.
             if ($access && $ok) {
                 return $response;
@@ -31,6 +32,7 @@ class PlatformAudit
                 $support => 'support_'.basename($route),
                 $login => $ok ? 'login' : 'login_failed',
                 str_ends_with($route, '/logout') => 'logout',
+                $registration => 'company_create',
                 $access => 'access_change',
                 str_ends_with($route, '/password') => 'password_change',
                 $request->route('admin') && $request->has('password') => 'admin_password_reset',
@@ -39,6 +41,9 @@ class PlatformAudit
             };
             $company = $support ? $request->attributes->get('support_company') : ($request->route('company') ?? $request->route('id'));
             $record = $request->route('ticket') ?? $request->route('admin');
+            if ($registration && $ok) {
+                $company = $record = $response->getData(true)['company']['id'];
+            }
             if ($event === 'admin_create' && $ok) {
                 $record = $response->getData(true)['id'];
             }

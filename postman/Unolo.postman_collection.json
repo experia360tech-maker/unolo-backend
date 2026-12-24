@@ -2,7 +2,7 @@
   "info": {
     "name": "Unolo Backend • API v1",
     "_postman_id": "9cbf72ae-bdeb-4f69-8ea9-d62c48ed2491",
-    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–29 are examples to send individually. See postman/README.md.",
+    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–31 are examples to send individually. See postman/README.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -11945,6 +11945,174 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "30 • Super Admin monitoring (manual)",
+      "item": [
+        {
+          "name": "Company employee overview",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/employee-overview?page={{platformOverviewPage}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "System health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/system-health",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "31 • Company registration and recovery (manual writes)",
+      "item": [
+        {
+          "name": "Register company and first admin",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/super-admin/companies",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{registrationBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get('registrationPassword');",
+                  "const email = pm.environment.get('registrationEmail');",
+                  "if (!password || !email) throw new Error('Set registrationEmail and registrationPassword locally');",
+                  "pm.variables.set('registrationBody', JSON.stringify({company_name:'Demo company', admin_name:'First admin', email, password, password_confirmation:password, status:'active'}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Soft delete company",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/super-admin/companies/{{recoveryCompanyId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Disposable company recovery test\"}"
+            }
+          }
+        },
+        {
+          "name": "List deleted companies",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/companies?status=deleted",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Restore as suspended",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/super-admin/companies/{{recoveryCompanyId}}/restore",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Disposable company recovery test\"}"
+            }
+          }
         }
       ]
     }
