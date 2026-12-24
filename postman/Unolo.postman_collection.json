@@ -2,7 +2,7 @@
   "info": {
     "name": "Unolo Backend • API v1",
     "_postman_id": "9cbf72ae-bdeb-4f69-8ea9-d62c48ed2491",
-    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–26 are examples to send individually. See postman/README.md.",
+    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–28 are examples to send individually. See postman/README.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -10438,7 +10438,156 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Closed with eight events\",()=>{const body=pm.response.json();pm.expect(body.ticket.status).to.equal(\"closed\");pm.expect(body.history.total).to.equal(8);});"
+                  "pm.test(\"Closed with eight events\",()=>{const body=pm.response.json();pm.expect(body.ticket.status).to.equal(\"closed\");pm.expect(body.history.total).to.equal(8);});",
+                  "const ticket = pm.response.json().ticket;",
+                  "pm.test(\"Latest event and reader state\", () => { pm.expect(ticket.last_event_id).to.be.a(\"number\"); pm.expect(ticket.has_unread).to.be.a(\"boolean\"); });",
+                  "if (pm.response.code === 200) pm.environment.set(\"helpdeskLastEventId\", ticket.last_event_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Employee unread totals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/helpdesk/unread-count",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "helpdesk",
+                "unread-count"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Badge totals\", () => { pm.expect(data.unread_tickets).to.be.a(\"number\"); pm.expect(data.unread_messages).to.be.a(\"number\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark inspected ticket as read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/helpdesk/tickets/{{ticketId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "helpdesk",
+                "tickets",
+                "{{ticketId}}",
+                "read"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"last_read_event_id\": {{helpdeskLastEventId}}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Read saved\", () => { pm.expect(data.message).to.eql(\"Ticket marked as read.\"); pm.expect(data.unread_count).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verify employee read marker",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{employeeToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/helpdesk/tickets/{{ticketId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "helpdesk",
+                "tickets",
+                "{{ticketId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const data = pm.response.json();",
+                  "pm.test(\"Read marker persisted\", () => { pm.expect(data.last_read_event_id).to.eql(Number(pm.environment.get(\"helpdeskLastEventId\"))); pm.expect(data.ticket.has_unread).to.eql(false); });"
                 ]
               }
             }
@@ -11020,6 +11169,608 @@
                   "const password=pm.environment.get(\"companyAdminNewPassword\");",
                   "const data={password,password_confirmation:password};",
                   "pm.variables.set(\"passwordPayload\",JSON.stringify(data));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "27 • Support management (manual writes)",
+      "item": [
+        {
+          "name": "Company • Open ticket",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/support/tickets",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"Please check our invoice.\", \"subject\": \"Invoice\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.environment.set(\"supportTicketId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Company • Inbox",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/support/tickets",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Platform • Open tickets",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/support/tickets?status=open",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Platform • Conversation",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/support/tickets/{{supportTicketId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Platform • Reply",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/super-admin/support/tickets/{{supportTicketId}}/reply",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"Which month?\"}"
+            }
+          }
+        },
+        {
+          "name": "Company • Reply",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/support/tickets/{{supportTicketId}}/reply",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"December\"}"
+            }
+          }
+        },
+        {
+          "name": "Platform • Resolve",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/super-admin/support/tickets/{{supportTicketId}}/resolve",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"December invoice available.\"}"
+            }
+          }
+        },
+        {
+          "name": "Company • Conversation",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/support/tickets/{{supportTicketId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Company • Reopen",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/support/tickets/{{supportTicketId}}/reopen",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"Invoice incomplete.\"}"
+            }
+          }
+        },
+        {
+          "name": "Platform • Resolve again",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/super-admin/support/tickets/{{supportTicketId}}/resolve",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"Invoice updated.\"}"
+            }
+          }
+        },
+        {
+          "name": "Platform • Reopen",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/super-admin/support/tickets/{{supportTicketId}}/reopen",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"Follow-up required.\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "28 • Employee codes and bulk validation (manual writes)",
+      "item": [
+        {
+          "name": "Create employee with automatic code",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/employees",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{directoryPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = pm.environment.get(\"directoryBatch\");",
+                  "const passwords = [1,2,3].map(i => pm.environment.get(\"directoryPassword\" + i));",
+                  "if (!suffix || !/^[a-zA-Z0-9-]{1,30}$/.test(suffix) || passwords.some(p => !p) || new Set(passwords).size !== 3) throw Error(\"Set a new directoryBatch and three distinct temporary passwords.\");",
+                  "const rows = [\"First\",\"Second\",\"Third\"].map((name,i) => ({name, email: name.toLowerCase()+suffix+\"@example.test\", password: passwords[i]}));",
+                  "rows[2].role = \"manager\"; rows[2].employee_code = \"FIELD-\"+suffix;",
+                  "pm.variables.set(\"directoryPayload\", JSON.stringify(rows[0]));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Assigned code\", () => pm.expect(result.employee.employee_code).to.match(/^EMP-[0-9]{4,}$/));",
+                  "if (pm.response.code === 201) pm.environment.set(\"directoryUserId\", result.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preview duplicate and invalid role",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/employees/import/validate",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{directoryPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = pm.environment.get(\"directoryBatch\");",
+                  "const passwords = [1,2,3].map(i => pm.environment.get(\"directoryPassword\" + i));",
+                  "if (!suffix || !/^[a-zA-Z0-9-]{1,30}$/.test(suffix) || passwords.some(p => !p) || new Set(passwords).size !== 3) throw Error(\"Set a new directoryBatch and three distinct temporary passwords.\");",
+                  "const rows = [\"First\",\"Second\",\"Third\"].map((name,i) => ({name, email: name.toLowerCase()+suffix+\"@example.test\", password: passwords[i]}));",
+                  "rows[2].role = \"manager\"; rows[2].employee_code = \"FIELD-\"+suffix;",
+                  "pm.variables.set(\"directoryPayload\", JSON.stringify({employees:[rows[1],rows[1],{...rows[2],role:\"invalid\"}]}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Two invalid rows\", () => {pm.expect(result.invalid).to.eql(2); pm.expect(result.errors.map(e=>e.field)).to.include.members([\"role\",\"email\"]);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Preview mixed employee import",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/employees/import/validate",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{directoryPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = pm.environment.get(\"directoryBatch\");",
+                  "const passwords = [1,2,3].map(i => pm.environment.get(\"directoryPassword\" + i));",
+                  "if (!suffix || !/^[a-zA-Z0-9-]{1,30}$/.test(suffix) || passwords.some(p => !p) || new Set(passwords).size !== 3) throw Error(\"Set a new directoryBatch and three distinct temporary passwords.\");",
+                  "const rows = [\"First\",\"Second\",\"Third\"].map((name,i) => ({name, email: name.toLowerCase()+suffix+\"@example.test\", password: passwords[i]}));",
+                  "rows[2].role = \"manager\"; rows[2].employee_code = \"FIELD-\"+suffix;",
+                  "pm.variables.set(\"directoryPayload\", JSON.stringify({employees: rows.slice(1)}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"All valid\", () => {pm.expect(result.valid).to.eql(2); pm.expect(result.errors).to.eql([]);});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm mixed employee import",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/employees/import",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{directoryPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const suffix = pm.environment.get(\"directoryBatch\");",
+                  "const passwords = [1,2,3].map(i => pm.environment.get(\"directoryPassword\" + i));",
+                  "if (!suffix || !/^[a-zA-Z0-9-]{1,30}$/.test(suffix) || passwords.some(p => !p) || new Set(passwords).size !== 3) throw Error(\"Set a new directoryBatch and three distinct temporary passwords.\");",
+                  "const rows = [\"First\",\"Second\",\"Third\"].map((name,i) => ({name, email: name.toLowerCase()+suffix+\"@example.test\", password: passwords[i]}));",
+                  "rows[2].role = \"manager\"; rows[2].employee_code = \"FIELD-\"+suffix;",
+                  "pm.variables.set(\"directoryPayload\", JSON.stringify({employees: rows.slice(1)}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Ordered employees\", () => {pm.expect(result.imported).to.eql(2); pm.expect(result.ids).to.eql(result.employees.map(e => e.id)); pm.expect(result.employees[1].employee_code).to.eql(\"FIELD-\"+pm.environment.get(\"directoryBatch\"));});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Employee list",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/employees?page=1",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Paginated directory\", () => pm.expect(result.data).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Created employee profile",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/employees/{{directoryUserId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "const result = pm.response.json();",
+                  "pm.test(\"Profile names and code\", () => pm.expect(result.employee).to.include.keys(\"team_name\",\"manager_name\",\"employee_code\"));"
                 ]
               }
             }

@@ -71,7 +71,7 @@ curl -i -X PATCH "$BASE_URL/api/v1/teams/$TEAM_ID" -H "Authorization: Bearer $TO
 
 Admins see all company users. Managers see themselves and direct reports. Employees see themselves. Read data, current_page and last_page from the list. Use the top-level user id as USER_ID throughout. The nested employee profile can be null. Link each employee.manager_id to the corresponding user id. Load all relevant pages before drawing the hierarchy.
 
-Optional exact filters include team_id, manager_id, department and designation. Both calls return 200. Detail returns a single user.
+Optional exact filters include team_id, manager_id, department and designation. Both calls return 200. Detail returns a single user. Each user includes id, name, email, role and is_active. When present, employee includes employee_code, phone, department, designation, team_id, team_name, manager_id, manager_name, joining_date and status. Missing team and manager names are null.
 
 ```bash
 curl -i "$BASE_URL/api/v1/employees?page=1" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json'
@@ -80,15 +80,15 @@ curl -i "$BASE_URL/api/v1/employees/$USER_ID" -H "Authorization: Bearer $TOKEN" 
 
 ## Add and edit employee
 
-Admins only. Create requires name, email, password (8–72 characters) and employee_code. Email and code must each be globally unique. Set NEW_PASSWORD to a disposable password for testing. Create returns 201 with the user and employee profile. Use its id as USER_ID.
+Admins only. POST /api/v1/employees requires name (up to 160 characters), globally unique email (up to 255) and password (8 or more characters, at most 72 bytes). Omit employee_code or send null or a blank value to generate EMP-0001, EMP-0002 and so on per company. A supplied code can have up to 50 characters and must be unused in the company, including retired codes. Codes are compared without regard to case. The same code can be used by a different company. The assigned code is returned in employee.employee_code. Set NEW_PASSWORD to a disposable password for testing. Create returns 201 with the user and employee profile. Use its id as USER_ID.
 
 ```bash
 curl -i "$BASE_URL/api/v1/employees" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' \
-  -d 'name=Demo&email=demo%40example.test&employee_code=E1&role=employee' \
+  -d 'name=Demo&email=demo%40example.test&role=employee' \
   --data-urlencode "password=$NEW_PASSWORD" -d "team_id=$TEAM_ID"
 ```
 
-PATCH returns 200. Send only changed fields. Include employee_code when attaching the first profile to an existing account. Optional fields include phone, joining_date (YYYY-MM-DD), department and designation (free text), team_id and manager_id. Send null to clear optional fields. Choose MANAGER_ID from active managers or admins in this company. Role values are employee (default), manager and admin.
+PATCH returns 200. Send only changed fields. Omitting employee_code or sending a blank or null value keeps the existing code or generates one for a first profile. Changing a code retires the old one. Optional fields include phone, joining_date (YYYY-MM-DD), department and designation (free text), team_id and manager_id. Send null to clear optional fields. Choose MANAGER_ID from active managers or admins in this company. Role values are employee (default), manager and admin.
 
 ```bash
 curl -i -X PATCH "$BASE_URL/api/v1/employees/$USER_ID" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' \
@@ -105,12 +105,33 @@ curl -i -X PATCH "$BASE_URL/api/v1/employees/$USER_ID" -H "Authorization: Bearer
 
 ## Bulk registration
 
-Admins only. Send 1–100 employee rows using the create fields above. Increase the zero-based index for each row. HTTP 201 returns ids in input order. HTTP 422 rolls back the batch. Map errors such as employees.0.email to the first row.
+Company admins can send 1–100 rows as a JSON list under employees. Use the create fields above. Each row can omit employee_code or supply its own. Use a separate password for each account. Send JSON after converting the file. Neither endpoint accepts a file upload.
+
+| Screen action | Endpoint | Outcome |
+| --- | --- | --- |
+| Check rows | POST /api/v1/employees/import/validate | HTTP 200 with total, valid, invalid and errors. Each error includes row (1-based), field and message. A row with multiple errors counts once. No records or codes are created. |
+| Confirm import | POST /api/v1/employees/import | Revalidates all rows. HTTP 201 returns message, total, imported, ids and employees (id, employee_code, name) in input order. Any error rolls back all rows. HTTP 422 uses zero-based field paths such as employees.0.email. |
+
+Both requests return 422 for a missing, empty, oversized or non-list employees field. Preview reports missing fields, invalid passwords, emails, roles, teams and managers, registered emails, reserved codes and repeated emails or manual codes. Within-file duplicates are flagged on later rows. Choose existing teams and active managers or admins from the same company. A successful preview does not reserve an email or code.
+
+Example preview response
+
+```json
+{"total":3,"valid":1,"invalid":2,"errors":[{"row":2,"field":"email","message":"Email already exists."},{"row":3,"field":"role","message":"Invalid employee role."}]}
+```
+
+Example successful import response
+
+```json
+{"message":"Employees imported successfully.","total":2,"imported":2,"ids":[15,16],"employees":[{"id":15,"employee_code":"EMP-0001","name":"Rahul Sharma"},{"id":16,"employee_code":"EMP-0002","name":"Priya Singh"}]}
+```
+
+Set FIRST_PASSWORD and SECOND_PASSWORD to unique disposable test values. These examples use jq for JSON encoding. Check the preview before sending the final request.
 
 ```bash
-curl -i "$BASE_URL/api/v1/employees/import" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' \
-  -d 'employees[0][name]=Sam&employees[0][email]=sam%40example.test&employees[0][employee_code]=E2' \
-  --data-urlencode "employees[0][password]=$NEW_PASSWORD"
+BATCH=$(jq -n --arg one "$FIRST_PASSWORD" --arg two "$SECOND_PASSWORD" '{employees:[{name:"Rahul Sharma",email:"rahul@example.test",password:$one,role:"employee",department:"Sales"},{name:"Priya Singh",email:"priya@example.test",password:$two,role:"manager",department:"HR"}]}')
+curl -i "$BASE_URL/api/v1/employees/import/validate" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' -H 'Content-Type: application/json' --data "$BATCH"
+curl -i "$BASE_URL/api/v1/employees/import" -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' -H 'Content-Type: application/json' --data "$BATCH"
 ```
 
 ## Remove team
@@ -1053,6 +1074,30 @@ curl -sS -X PATCH "$API/helpdesk/tickets/1/status" -H "Authorization: Bearer $EM
 curl -sS -X GET "$API/helpdesk/tickets/1" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
 ```
 
+### Internal helpdesk unread indicators
+
+Use a company admin, manager or employee Bearer token. Admins see their company, others only their own and currently assigned tickets. A custom role needs helpdesk.read or helpdesk.write for both badge and acknowledgement. All paths below start with `/api/v1/helpdesk`. Opening a screen does not change read state.
+
+| Screen and action | Endpoint | Fields and outcomes |
+| --- | --- | --- |
+| Navigation badge | GET /unread-count | Returns `{"unread_tickets":3,"unread_messages":5}` across all visible tickets, including closed tickets. |
+| Ticket list | GET /tickets | Each existing ticket adds unread_count, has_unread, last_read_event_id, last_event_id, last_message, last_message_at, last_sender_id and last_sender_role. Existing filters and pagination apply. |
+| Conversation | GET /tickets/{id} | The ticket includes the list fields. The response also includes unread_count and last_read_event_id at the top level. Each history.data entry retains actor_id and adds sender_id, sender_name and sender_role. History is newest first, 25 per page. |
+| Mark viewed events | POST /tickets/{id}/read | Send `{"last_read_event_id":125}` using the highest event ID actually viewed from this ticket. Returns `{"message":"Ticket marked as read.","unread_count":0}`. The count can remain positive for newer messages. |
+
+The marker starts at null, persists across devices and never moves backward. Use history.data[].id for a partial read. Use ticket.last_event_id only after viewing the latest event. Acknowledgements also work on closed tickets. Expect 401 for missing authentication, 403 for denied access, 404 for an inaccessible or missing ticket and 422 for a missing, invalid or unrelated event ID.
+
+New requests count for company admins, assignments for their new assignee, and replies and notes for participating users and company admins. Own events, priority edits and status changes without notes do not increment counts. Previews describe the latest event, including the opening description or an action label for a note-free update. Times use UTC ISO 8601, for example `2026-12-24T08:30:00Z`. Sender names and roles are current.
+
+Use the employee token from the example above. Set TICKET_ID and EVENT_ID to the ticket and viewed event IDs.
+
+```sh
+curl -sS "$API/helpdesk/unread-count" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -sS "$API/helpdesk/tickets" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -sS "$API/helpdesk/tickets/$TICKET_ID" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json'
+curl -sS "$API/helpdesk/tickets/$TICKET_ID/read" -H "Authorization: Bearer $EMPLOYEE" -H 'Accept: application/json' -H 'Content-Type: application/json' -d "{\"last_read_event_id\":$EVENT_ID}"
+```
+
 ## Location picker and current address
 
 Active signed-in users need locations.read or locations.write when restricted by a custom role. Use a bearer token and a BASE ending in /api/v1.
@@ -1175,4 +1220,39 @@ Both actions return 401 for missing authentication, 403 for unauthorized users a
 base=http://127.0.0.1:8000/api/v1/super-admin
 curl -sS -X PATCH -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"password":"company-replaced","password_confirmation":"company-replaced"}' "$base/companies/$ID/admins/$ADMIN_ID"
 curl -sS -X PATCH -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"current_password":"platform-replaced","password":"second-example","password_confirmation":"second-example"}' "$base/password"
+```
+
+## Super Admin support management
+
+Company admins open company-wide support conversations from Support. Super admins use the platform inbox across companies. Internal employee helpdesk tickets stay separate.
+
+Use `C=/api/v1/support/tickets` with a company admin token and `P=/api/v1/super-admin/support/tickets` with a platform token.
+
+| Screen action | Endpoint | Fields and outcome |
+|---|---|---|
+| Inbox | GET C or P | Optional status (open, in_progress, resolved), page and platform-only company_id. Returns 25 tickets per page, newest activity first, including company name. |
+| New request | POST C | Required subject (1–180 characters) and message. Returns 201 with open ticket and id. |
+| Conversation | GET C/{id} or P/{id} | Returns ticket and messages with newest first, 25 per page. Each entry includes event, message, created_at and either user_id or super_admin_id. |
+| Reply | POST C/{id}/reply or P/{id}/reply | Required message. A platform reply moves the ticket to in_progress. |
+| Resolve | POST P/{id}/resolve | Required resolution message. Sets resolved_at and status resolved. |
+| Reopen | POST C/{id}/reopen or P/{id}/reopen | Required reason in message. Returns to open and clears resolved_at. |
+
+All messages require 1–5000 characters. Changes return the updated ticket. Expect 401 for missing authentication, 403 for wrong role, 404 for missing or out-of-company records, 409 for replying to or resolving a resolved ticket or reopening an unresolved one, and 422 for invalid fields.
+
+Set BASE to the API root including /api/v1. Set ID from the creation response.
+
+```sh
+C="$BASE/support/tickets"
+P="$BASE/super-admin/support/tickets"
+A="Authorization: Bearer $ADMIN_TOKEN"
+S="Authorization: Bearer $SUPER_ADMIN_TOKEN"
+curl --json '{"subject":"Invoice","message":"Please check our invoice."}' -H "$A" "$C"
+curl -H "$S" "$P?status=open"
+curl -H "$S" "$P/$ID"
+curl --json '{"message":"Which month?"}' -H "$S" "$P/$ID/reply"
+curl --json '{"message":"December"}' -H "$A" "$C/$ID/reply"
+curl --json '{"message":"The December invoice is now available."}' -H "$S" "$P/$ID/resolve"
+curl -H "$A" "$C"
+curl -H "$A" "$C/$ID"
+curl --json '{"message":"The invoice still looks incomplete."}' -H "$A" "$C/$ID/reopen"
 ```

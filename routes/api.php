@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\SupportController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AttendanceCorrectionController;
 use App\Http\Controllers\Api\AuditLogController;
@@ -49,6 +50,13 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['auth:sanctum', RequireSuperAdmin::class, PlatformAudit::class])->group(function () {
             Route::get('audit-logs', [PlatformAuditController::class, 'index']);
             Route::get('audit-logs/{source}/{id}', [PlatformAuditController::class, 'show'])->whereIn('source', ['company', 'platform', 'access'])->whereNumber('id');
+            Route::prefix('support/tickets')->controller(SupportController::class)->group(function () {
+                Route::get('/', 'index');
+                Route::get('{ticket}', 'show')->whereNumber('ticket');
+                Route::post('{ticket}/reply', 'change')->whereNumber('ticket');
+                Route::post('{ticket}/resolve', 'change')->whereNumber('ticket');
+                Route::post('{ticket}/reopen', 'change')->whereNumber('ticket');
+            });
             Route::get('analytics', [PlatformAnalyticsController::class, '__invoke']);
             Route::get('dashboard', [CompanyAdminController::class, 'dashboard']);
             Route::get('company-admins', [CompanyAdminController::class, 'index']);
@@ -72,11 +80,20 @@ Route::prefix('v1')->group(function () {
             Route::get('audit-logs', 'index');
             Route::get('audit-logs/{id}', 'show')->whereNumber('id');
         });
+        Route::prefix('support/tickets')->controller(SupportController::class)->middleware('can:manage-directory')->group(function () {
+            Route::get('/', 'index');
+            Route::get('{ticket}', 'show')->whereNumber('ticket');
+            Route::post('/', 'store');
+            Route::post('{ticket}/reply', 'change')->whereNumber('ticket');
+            Route::post('{ticket}/reopen', 'change')->whereNumber('ticket');
+        });
+        Route::get('helpdesk/unread-count', [HelpdeskController::class, 'unreadCount']);
         Route::prefix('helpdesk/tickets')->controller(HelpdeskController::class)->group(function () {
             Route::get('/', 'index');
             Route::post('/', 'store');
             Route::get('{id}', 'show')->whereNumber('id');
             Route::patch('{id}', 'assign')->whereNumber('id')->middleware('can:manage-directory');
+            Route::post('{id}/read', 'markRead')->whereNumber('id');
             Route::post('{id}/comments', 'comment')->whereNumber('id');
             Route::patch('{id}/status', 'transition')->whereNumber('id');
         });
@@ -143,6 +160,7 @@ Route::prefix('v1')->group(function () {
             Route::post('teams', [$org, 'saveTeam']);
             Route::patch('teams/{team}', [$org, 'saveTeam'])->whereNumber('team');
             Route::delete('teams/{team}', [$org, 'deleteTeam'])->whereNumber('team');
+            Route::post('employees/import/validate', [$employees, 'validateImport']);
             Route::post('employees/import', [$employees, 'import']);
             Route::post('employees', [$employees, 'save']);
             Route::patch('employees/{employee}', [$employees, 'save'])->whereNumber('employee');

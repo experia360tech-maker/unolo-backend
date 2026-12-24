@@ -135,6 +135,7 @@
 <button data-page="directory"><svg viewBox="0 0 24 24"><path d="M2 21h20M4 21V3h11v18m0-13h5v13M8 7h3m-3 5h3m-3 5h3"/></svg>Companies</button>
 <button data-page="accounts"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2q0-5 7-5t7 5v2m0-17a4 4 0 0 1 0 8m2 3q4 1 4 6"/></svg>Company admins</button>
 <button data-page="analytics"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8"/></svg>Analytics</button>
+<button data-page="support"><svg viewBox="0 0 24 24"><path d="M5 17H3V4h18v13H11l-6 4zM7 9h10M7 13h6"/></svg>Support management</button>
 <button data-page="audit"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2"/></svg>Activity &amp; audit logs</button>
 <button id="logout" aria-label="Sign out" title="Sign out"><svg viewBox="0 0 24 24"><path d="M11 3H4v18h7m-1-9h12m-5-5 5 5-5 5"/></svg>Sign out</button>
 </nav>
@@ -162,6 +163,7 @@
 </div>
 </div>
 @include('platform-analytics')
+@include('platform-support')
 @include('platform-audit')
 <div id="accounts" hidden>
 <div class="split" id="adminScope" hidden><strong id="scope"></strong><button class="link" id="clearScope">All companies</button></div>

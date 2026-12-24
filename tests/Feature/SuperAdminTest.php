@@ -21,6 +21,8 @@ class SuperAdminTest extends TestCase
         $this->createAdmin();
         $this->get('/super-admin')->assertOk()->assertViewIs('super-admin')
             ->assertSee('Sign in')->assertSee('autocomplete="current-password"', false)
+            ->assertSee('data-page="support"', false)->assertSee('Support management')
+            ->assertSee('id="supportCompose"', false)->assertSee('Resolve ticket')->assertSee('Reopen ticket')
             ->assertDontSee(self::LOGIN['email'])->assertDontSee(self::LOGIN['password']);
     }
 

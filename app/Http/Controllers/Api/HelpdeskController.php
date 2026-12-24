@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\CustomRole;
 use App\Models\Ticket;
+use App\Services\TicketInbox;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -11,6 +12,20 @@ use Illuminate\Validation\ValidationException;
 class HelpdeskController
 {
     private const PRIORITY = 'sometimes|in:low,normal,high,urgent';
+
+    public function __construct(private TicketInbox $inbox) {}
+
+    public function unreadCount(Request $request)
+    {
+        return $this->inbox->totals($request->user());
+    }
+
+    public function markRead(Request $request, int $id)
+    {
+        $data = $request->validate(['last_read_event_id' => 'required|integer|min:1']);
+
+        return $this->inbox->markRead($request->user(), $id, (int) $data['last_read_event_id']);
+    }
 
     public function index(Request $request)
     {
@@ -23,17 +38,26 @@ class HelpdeskController
         ]);
         unset($filters['unassigned']);
 
-        return Ticket::visibleTo($request->user())->where($filters)
+        $tickets = Ticket::visibleTo($request->user())->where($filters)
             ->when($request->boolean('unassigned'), fn ($q) => $q->whereNull('assignee_id'))
             ->orderByDesc('updated_at')->orderByDesc('id')->paginate(25)->withQueryString();
+        $this->inbox->decorate($tickets->getCollection(), $request->user());
+
+        return $tickets;
     }
 
     public function show(Request $request, int $id)
     {
         $ticket = Ticket::visibleTo($request->user())->findOrFail($id);
 
-        return ['ticket' => $ticket, 'history' => DB::table('ticket_events')
-            ->where('ticket_id', $id)->orderByDesc('id')->paginate(25)];
+        $this->inbox->decorate(collect([$ticket]), $request->user());
+
+        return [
+            'ticket' => $ticket,
+            'unread_count' => $ticket->unread_count,
+            'last_read_event_id' => $ticket->last_read_event_id,
+            'history' => $this->inbox->history($ticket),
+        ];
     }
 
     public function store(Request $request)

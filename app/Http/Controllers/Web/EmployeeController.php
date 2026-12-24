@@ -3,12 +3,16 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
-use App\Models\Employee;
 use App\Models\User;
+use App\Services\EmployeeDirectory;
 use Illuminate\Http\Request;
 
 class EmployeeController extends Controller
 {
+    private const FIELDS = ['name', 'email', 'employee_code', 'phone', 'department', 'designation'];
+
+    public function __construct(private EmployeeDirectory $directory) {}
+
     public function index()
     {
         return view('employees.index', ['employees' => User::where('company_id', auth()->user()->company_id)->where('role', 'employee')->with('employee')->latest()->paginate(15)]);
@@ -21,11 +25,7 @@ class EmployeeController extends Controller
 
     public function store(Request $r)
     {
-        $d = $r->validate(['name' => 'required|string|max:160', 'email' => 'required|email|unique:users', 'password' => 'required|string|min:8', 'phone' => 'nullable|string|max:30', 'department' => 'nullable|string|max:100', 'designation' => 'nullable|string|max:100', 'employee_code' => 'required|string|max:50|unique:employees']);
-        $u = new User(['name' => $d['name'], 'email' => $d['email'], 'password' => $d['password'], 'role' => 'employee', 'is_active' => true]);
-        $u->company_id = $r->user()->company_id;
-        $u->save();
-        Employee::create(['user_id' => $u->id, 'phone' => $d['phone'] ?? null, 'department' => $d['department'] ?? null, 'designation' => $d['designation'] ?? null, 'employee_code' => $d['employee_code']]);
+        $this->directory->save($r->user(), $r->only([...self::FIELDS, 'password']));
 
         return redirect()->route('employees.index')->with('success', 'Employee created');
     }
@@ -40,9 +40,8 @@ class EmployeeController extends Controller
     public function update(Request $r, User $employee)
     {
         abort_unless($employee->company_id === auth()->user()->company_id && $employee->role === 'employee', 404);
-        $d = $r->validate(['name' => 'required|string|max:160', 'email' => 'required|email|unique:users,email,'.$employee->id, 'phone' => 'nullable|string|max:30', 'department' => 'nullable|string|max:100', 'designation' => 'nullable|string|max:100', 'employee_code' => 'required|string|max:50|unique:employees,employee_code,'.$employee->employee?->id]);
-        $employee->update(['name' => $d['name'], 'email' => $d['email']]);
-        $employee->employee()->updateOrCreate([], ['phone' => $d['phone'] ?? null, 'department' => $d['department'] ?? null, 'designation' => $d['designation'] ?? null, 'employee_code' => $d['employee_code']]);
+        $r->validate(['name' => 'required', 'email' => 'required']);
+        $this->directory->save($r->user(), $r->only(self::FIELDS), $employee->id, true);
 
         return redirect()->route('employees.index')->with('success', 'Employee updated');
     }
@@ -52,6 +51,6 @@ class EmployeeController extends Controller
         abort_unless($employee->company_id === auth()->user()->company_id && $employee->role === 'employee', 404);
         $employee->delete();
 
-        return redirect()->route('employees.index')->with('success','Employee deleted');
+        return redirect()->route('employees.index')->with('success', 'Employee deleted');
     }
 }

@@ -231,6 +231,7 @@ el('confirmLogout').onclick = () => {
 @include('company-directory-script')
 @include('platform-script')
 @include('platform-analytics-script')
+@include('platform-support-script')
 @include('platform-audit-script')
 function restore() {
     resetCompanies();

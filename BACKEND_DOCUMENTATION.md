@@ -98,7 +98,7 @@ Routes below are relative to `/api/v1`. Tables are the main data sources for eac
 
 | # | Module and main paths | Main tables | Workflow |
 | --- | --- | --- | --- |
-| 1 | Directory — company, teams, employees | companies, users, employees, teams, personal_access_tokens | Profiles, reporting lines, activation, imports and account access |
+| 1 | Directory — company, teams, employees | companies, users, employees, employee_codes, teams, personal_access_tokens | Profiles, reporting lines, activation, imports and account access |
 | 2 | GPS — locations | location_pings, geofences | Samples during open attendance, travel distance and circle crossings |
 | 3 | Attendance — attendance | attendances, attendance_shifts, attendance_corrections | Punches, shifts, photos, corrections and summaries |
 | 4 | Leave — leaves | leave_requests, leave_policies | Balances, calendar and approvals |
@@ -118,13 +118,32 @@ Routes below are relative to `/api/v1`. Tables are the main data sources for eac
 | 19 | Custom roles — roles, employees/{user}/custom-role, me/permissions | custom_roles, users.custom_role_id | Optional company roles restrict employee and manager API access |
 | 24 | Travel — travel, review, cancel, advance, settle | travel_requests, travel_expenses, expenses | Trip approval, recorded advance and final INR balance |
 | 25 | Audit history — audit-logs | audit_logs | Company admins can filter and inspect API activity |
-| 26 | Helpdesk — helpdesk/tickets, comments, status | tickets, ticket_events | Private tickets, admin assignment, priority and resolution history |
+| 26 | Helpdesk — helpdesk/tickets, comments, status | tickets, ticket_events, ticket_reads | Private tickets, admin assignment, priority and resolution history |
+
+### Employee directory and import
+
+Deploy the employee code migration with the updated API and web writers. Pause employee writes during the schema change. Apply `php artisan migrate --path=database/migrations/2026_12_24_150000_scope_employee_codes_to_company.php --force` on the intended database. Old writers cannot populate employees.company_id. Verify the company and code unique index, reservations, existing profile counts and historical payslip codes before resuming writes.
+
+The migration derives company_id from users, reserves current and historical payslip codes in employee_codes, creates the company/code index and removes global uniqueness. An employee with no company blocks migration. No employee or payslip code is rewritten. Codes deleted before migration with no remaining profile or payslip cannot be reconstructed. Rollback refuses active cross-company collisions. It drops retirement history, so keep a backup of employee_codes and prefer a forward fix after use.
+
+EmployeeDirectory serializes API and web writers on the company row. SQLite takes the write lock first. The highest reserved EMP number with 4–15 digits sets the sequence floor. Generation pads to at least four digits and skips manual values supplied later in the batch. Profile changes reserve new codes without releasing old ones. Keep profile writes inside the shared transaction and use Eloquent events. Raw inserts bypass reservations. Email uniqueness remains global.
+
+Preview uses the same row checks as import and does not create accounts, reservations or audit records. The final write locks and rechecks the data. Successful imports keep the ordered ids used by the audit middleware. Both operations require the existing company admin gate. Login passwords remain required. See [employee creation](FRONTEND_API.md#add-and-edit-employee) and [bulk validation](FRONTEND_API.md#bulk-registration).
 
 ### Helpdesk
 
 Apply the helpdesk migration. Ticket::visibleTo restricts the queue, detail and mutations to the same company and either an admin, the requester or current assignee. Reporting relationships alone grant no access. Admins assign active users with helpdesk write access and control priority. Reassignment transfers access to the full history. A former assignee retains access only if also the requester or an admin.
 
 Existing tickets are locked during changes. Each mutation and its event commit together. Resolution and reopening require notes. Previous resolutions remain in ticket_events after reopening. Closed tickets are final. The general audit log records helpdesk outcomes without copying notes. See the [helpdesk guide](FRONTEND_API.md#module-26--helpdesk).
+
+#### Internal helpdesk read state
+
+Apply migration `2026_12_24_140000_create_ticket_reads.php` before serving the updated queue. No backfill is performed. Existing eligible events count as unread until acknowledged. Rollback removes only read markers. This is independent of platform support tickets.
+
+TicketInbox applies Ticket::visibleTo and the same event eligibility to totals, list, detail and acknowledgement. Each ticket/user pair has one marker. POST read locks the visible ticket, checks event membership and advances only to a higher ID. It leaves ticket timestamps and history untouched. The general audit log records the request. Only this personal acknowledgement is exempt from helpdesk.write. The caller still needs read access.
+
+Assignment detection compares each updated event with its preceding assignment snapshot. An assignee sees earlier history but only receives unread notes from periods assigned to them, unless also requester or admin. A former assignee loses visibility on reassignment unless otherwise entitled. Sender identity comes from the current user record. See [badge API and cURL](FRONTEND_API.md#internal-helpdesk-unread-indicators). Run `vendor/bin/phpunit --filter HelpdeskTest` on isolated SQLite.
+
 
 ### Audit history
 
@@ -150,7 +169,7 @@ Permissions apply to API routes. Reports can include data from several modules, 
 
 ### Company registration and isolation
 
-Module 18 uses the existing companies and users schema. CompanyProvisioner creates the company and its active admin in one transaction, explicitly setting company_id before saving. The initial admin has no employee profile. Use the directory API to attach one or create additional admins. Email and employee code remain globally unique. Names can repeat across companies. Each login belongs to one company. There is no company switch or global admin role.
+Module 18 uses the existing companies and users schema. CompanyProvisioner creates the company and its active admin in one transaction, explicitly setting company_id before saving. The initial admin has no employee profile. Use the directory API to attach one or create additional admins. Email stays globally unique. Employee codes are unique within each company. Names can repeat across companies. Each login belongs to one company. There is no company switch or global admin role.
 
 The company-registration limiter counts five attempts per IP per minute, including invalid requests. Use a persistent cache shared by all instances and verify the client IP behind a trusted proxy. Registration activates the admin immediately without verifying mailbox or company ownership. Registration grants access only to a newly created company. Review public signup abuse controls and legacy company assignments before deployment.
 
@@ -284,3 +303,11 @@ Run `vendor/bin/phpunit --filter PlatformAuditTest` and use Postman folder 25 ma
 ## Super Admin password recovery
 
 See [password management](FRONTEND_API.md#super-admin-password-management) for authenticated changes. For forgotten passwords run `php artisan super-admin:reset-password operator@example.test` from a trusted server shell, substituting the actual platform email. Both prompts are hidden. The command preserves disabled status and revokes the selected account’s tokens. No public recovery endpoint or email delivery. CLI recovery logs the account ID to the application log. HTTP changes appear as password_change and admin_password_reset in platform audit logs. A company admin password reset invalidates that account’s API tokens. Existing Laravel company web sessions can remain active. No migration required.
+
+## Super Admin support management
+
+Apply `php artisan migrate` before serving [support routes](FRONTEND_API.md#super-admin-support-management). Migration 2026_12_24_130000 creates support_tickets and support_messages. Rollback drops both tables and their history. Existing employee helpdesk data stays separate.
+
+Active company admins share their company's inbox. Active platform operators with the platform token ability can read and respond across companies, including suspended companies. Company access checks still apply to company users. The authenticated account supplies the author and company on creation. Each change locks the ticket and appends a message in the same transaction. Resolution text remains in history after reopening.
+
+Company writes use the existing company audit middleware. Platform writes use resource support and events support_reply, support_resolve and support_reopen. Filters accept these events. Audit rows omit message text and use the ticket ID as record_id. Missing tickets have no company attribution. Run `vendor/bin/phpunit --filter SupportTest` for focused coverage.

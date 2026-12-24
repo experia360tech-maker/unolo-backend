@@ -15,7 +15,7 @@ class AuditActivity
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
-        if (in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        if ($request->route()->uri() !== 'api/v1/employees/import/validate' && in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
             try {
                 $this->record($request, $response);
             } catch (Throwable) {

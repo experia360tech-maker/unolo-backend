@@ -26,7 +26,8 @@ class ModuleAccess
             'payslips' => 'payroll',
             default => $resource,
         };
-        $write = ! in_array($request->method(), ['GET', 'HEAD'], true);
+        // Acknowledging a visible ticket only changes the reader's own state.
+        $write = $path !== 'api/v1/helpdesk/tickets/{id}/read' && ! in_array($request->method(), ['GET', 'HEAD'], true);
         abort_unless($role->allows($module, $write), 403);
         if ($path === 'api/v1/leads/{id}/convert') {
             abort_unless($role->allows('crm', true), 403);

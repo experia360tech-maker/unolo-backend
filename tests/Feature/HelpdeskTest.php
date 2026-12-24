@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -14,6 +15,8 @@ class HelpdeskTest extends TestCase
     private const API = '/api/v1/helpdesk/tickets';
 
     private const INPUT = ['subject' => 'Device setup', 'description' => 'Need help signing in'];
+
+    private const COUNTS = '/api/v1/helpdesk/unread-count';
 
     private User $admin;
 
@@ -99,5 +102,120 @@ class HelpdeskTest extends TestCase
         $this->patchJson($url, ['assignee_id' => $this->staff->id])->assertUnprocessable();
         $this->actingAs($this->staff->refresh())->getJson($url)->assertOk();
         $this->postJson("$url/comments",['note' => 'Blocked'])->assertForbidden();
+    }
+
+
+    private function counts(User $user, int $tickets, int $messages): void
+    {
+        $this->actingAs($user)->getJson(self::COUNTS)->assertOk()
+            ->assertExactJson(['unread_tickets' => $tickets, 'unread_messages' => $messages]);
+    }
+
+    public function test_inbox_visibility_assignment_and_message_previews(): void
+    {
+        $url = $this->ticket();
+        $this->counts($this->staff, 0, 0);
+        $this->counts($this->manager, 0, 0);
+        $this->counts($this->external, 0, 0);
+        $this->counts($this->admin, 1, 1);
+        $opening = $this->getJson(self::API)->assertJsonPath('data.0.last_message', self::INPUT['description'])
+            ->assertJsonPath('data.0.last_sender_role', 'employee')->assertJsonPath('data.0.unread_count', 1)
+            ->assertJsonPath('data.0.has_unread', true)->assertJsonPath('data.0.last_read_event_id', null)
+            ->json('data.0.last_event_id');
+        $this->postJson("$url/comments", ['note' => 'Before assignment'])->assertOk();
+        $this->patchJson($url, ['assignee_id' => $this->manager->id])->assertOk();
+        $this->patchJson($url, ['priority' => 'urgent'])->assertOk();
+        $this->counts($this->manager, 1, 1);
+        $this->postJson("$url/comments", ['note' => 'Checking'])->assertOk();
+        $this->counts($this->manager, 1, 1);
+        $this->counts($this->staff, 1, 2);
+        $this->counts($this->admin, 1, 2);
+        $detail = $this->getJson($url)->assertJsonPath('history.total', 5)->assertJsonPath('unread_count', 2)
+            ->assertJsonPath('ticket.unread_count', 2)->assertJsonPath('last_read_event_id', null)
+            ->assertJsonPath('history.data.0.sender_id', $this->manager->id)
+            ->assertJsonPath('history.data.0.sender_name', 'manager')->assertJsonPath('history.data.0.sender_role', 'manager')
+            ->assertJsonPath('history.data.0.actor_id', $this->manager->id)->json();
+        $last = $detail['history']['data'][0];
+        $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $last['created_at']);
+        $this->getJson(self::API.'?priority=urgent')->assertJsonPath('data.0.last_message', 'Checking')
+            ->assertJsonPath('data.0.last_message_at', $last['created_at'])->assertJsonPath('data.0.last_event_id', $last['id'])
+            ->assertJsonPath('data.0.last_sender_id', $this->manager->id)->assertJsonPath('data.0.last_sender_role', 'manager');
+        $this->postJson("$url/read", ['last_read_event_id' => $opening])->assertExactJson(['message' => 'Ticket marked as read.', 'unread_count' => 1]);
+        $this->patchJson($url, ['assignee_id' => $this->other->id])->assertOk();
+        $this->counts($this->manager, 0, 0);
+        $this->postJson("$url/read", ['last_read_event_id' => $last['id']])->assertNotFound();
+        $this->counts($this->other, 1, 1);
+    }
+
+    public function test_read_marker_is_independent_monotonic_and_scoped_to_ticket(): void
+    {
+        $url = $this->ticket();
+        $first = $this->getJson($url)->json('ticket.last_event_id');
+        $this->postJson("$url/comments", ['note' => 'More'])->assertOk();
+        $latest = $this->getJson($url)->json('history.data.0.id');
+        $other = $this->ticket();
+        $foreign = $this->getJson($other)->json('ticket.last_event_id');
+        $this->counts($this->admin, 2, 3);
+        foreach ([null, 0, -1, 'abc', $foreign, 99999] as $value) {
+            $this->postJson("$url/read", ['last_read_event_id' => $value])->assertJsonValidationErrors('last_read_event_id');
+        }
+        $this->postJson(self::API.'/999/read', ['last_read_event_id' => $first])->assertNotFound();
+        foreach ([$this->external, $this->other] as $actor) {
+            $this->actingAs($actor)->postJson("$url/read", ['last_read_event_id' => $first])->assertNotFound();
+        }
+        $this->assertDatabaseCount('ticket_reads', 0);
+        $this->actingAs($this->admin)->postJson("$url/read", ['last_read_event_id' => $first])->assertJsonPath('unread_count', 1);
+        $this->counts($this->admin, 2, 2);
+        foreach ([$latest, $first, $latest] as $value) {
+            $this->postJson("$url/read", ['last_read_event_id' => $value])->assertOk()
+                ->assertExactJson(['message' => 'Ticket marked as read.', 'unread_count' => 0]);
+        }
+        $this->assertDatabaseCount('ticket_reads', 1);
+        $this->getJson($url)->assertJsonPath('last_read_event_id', $latest)->assertJsonPath('ticket.has_unread', false);
+        $this->counts($this->admin, 1, 1);
+        $this->other->update(['role' => 'admin']);
+        $this->counts($this->other, 2, 3);
+        $this->actingAs($this->staff)->postJson("$url/comments", ['note' => 'New reply'])->assertOk();
+        $this->counts($this->admin, 2, 2);
+    }
+
+    public function test_read_access_and_device_persistence(): void
+    {
+        $this->getJson(self::COUNTS)->assertUnauthorized();
+        $this->postJson(self::API.'/1/read', ['last_read_event_id' => 1])->assertUnauthorized();
+        $url = $this->ticket();
+        $this->actingAs($this->admin)->patchJson("$url/status", ['action' => 'resolve', 'note' => 'Done'])->assertOk();
+        $last = $this->getJson($url)->json('ticket.last_event_id');
+        $role = $this->postJson('/api/v1/roles', ['name' => 'Reader', 'permissions' => ['helpdesk.read']])->assertCreated()->json('id');
+        $this->putJson('/api/v1/employees/'.$this->staff->id.'/custom-role', ['custom_role_id' => $role])->assertOk();
+        $this->counts($this->staff->refresh(), 1, 1);
+        $this->postJson("$url/comments", ['note' => 'No'])->assertForbidden();
+        $this->postJson("$url/read", ['last_read_event_id' => $last])->assertOk()->assertJsonPath('unread_count', 0);
+        Auth::forgetGuards();
+        $this->withToken($this->staff->createToken('second device')->plainTextToken)
+            ->getJson($url)->assertOk()->assertJsonPath('last_read_event_id', $last)->assertJsonPath('unread_count', 0);
+        DB::table('custom_roles')->where('id', $role)->update(['permissions' => '["tasks.read"]']);
+        $this->getJson(self::COUNTS)->assertForbidden();
+        $this->postJson("$url/read", ['last_read_event_id' => $last])->assertForbidden();
+    }
+
+    public function test_pagination_preserves_full_counts_and_closed_ticket_can_be_read(): void
+    {
+        $url = $this->ticket();
+        for ($i = 1; $i <= 25; $i++) {
+            $this->postJson("$url/comments", ['note' => "Note $i"])->assertOk();
+        }
+        $this->counts($this->admin, 1, 26);
+        $oldest = $this->getJson("$url?page=2")->assertJsonPath('history.current_page', 2)
+            ->assertJsonPath('history.total', 26)->assertJsonCount(1, 'history.data')
+            ->assertJsonPath('ticket.last_message', 'Note 25')->assertJsonPath('unread_count', 26)
+            ->json('history.data.0.id');
+        $this->postJson("$url/read", ['last_read_event_id' => $oldest])->assertJsonPath('unread_count', 25);
+        $this->patchJson("$url/status", ['action' => 'resolve', 'note' => 'Done'])->assertOk();
+        $this->actingAs($this->staff)->patchJson("$url/status", ['action' => 'close'])->assertOk();
+        $id = $this->getJson(self::API.'?status=closed')->assertJsonPath('per_page', 25)
+            ->assertJsonPath('data.0.unread_count', 1)->json('data.0.last_event_id');
+        $this->postJson("$url/read", ['last_read_event_id' => $id])->assertOk()->assertJsonPath('unread_count', 0);
+        $this->getJson($url)->assertJsonPath('history.total', 28);
     }
 }

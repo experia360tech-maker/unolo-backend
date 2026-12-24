@@ -391,3 +391,23 @@ Module 4 accepted. Subscription and plan management removed from scope by user r
 Added authenticated Super Admin password change, trusted CLI recovery and an explicit company admin reset action. Four focused tests passed (32 assertions), full isolated SQLite suite passed (120 tests, 1,581 assertions). Disposable Chrome and cURL checks confirmed both changes, sign-out, rejection of the old token and sign-in with the updated credentials. No production passwords changed. Manual Postman testing and user acceptance remain open.
 
 Password UI follow-up — Added independent visibility controls to all six console password inputs and separated company admin password reset from profile editing. Chrome checks on disposable accounts covered toggling, masking on return, exclusion of unsaved profile changes, reset, sign-out and sign-in. Full SQLite suite passed (120 tests, 1,581 assertions). Desktop and mobile layouts inspected.
+
+## Super Admin support management — Awaiting user acceptance
+
+Company admins open tickets, exchange messages and reopen resolutions. Super admins filter across companies, reply, resolve and reopen. Internal helpdesk history stays separate. See [support API](FRONTEND_API.md#super-admin-support-management).
+
+Isolated SQLite passed 3 focused tests with 58 assertions, all 123 tests with 1,639 assertions, rollback and reapplication, and 12 disposable HTTP checks. The production migration completed and inbox and message queries passed. Native Postman testing remains open.
+
+Super Admin UI follow-up — Support management is available in the /super-admin sidebar. Chrome checks passed for opening the inbox, filtering, resetting, viewing history, replying, resolving, reopening, returning to the inbox and checking the audit entry. Desktop and 390px mobile layouts were exercised with disposable records. The browser harness timed out during shutdown after all checks passed. Full isolated suite passed with 123 tests and 1,644 assertions. User acceptance remains open.
+
+## Internal helpdesk unread indicators — Awaiting user acceptance
+
+Company admins, managers and employees can see unread totals, ticket previews and sender details and acknowledge through a viewed event. Read markers persist per user and ticket. See [frontend guide](FRONTEND_API.md#internal-helpdesk-unread-indicators) and Postman folder 18.
+
+Isolated SQLite passed 7 helpdesk tests with 200 assertions, all 127 tests with 1,793 assertions, migration rollback and reapplication and 18 disposable HTTP checks. Postman JSON and folder 18 script syntax passed validation. The production migration completed. Read-only checks passed for totals, lists and history across admin, manager and employee roles. Native Postman testing remains open.
+
+## Employee management — Awaiting user acceptance
+
+Admin API and web creation share company-specific code allocation. Existing profile and payslip codes remain intact. Imports accept manual and generated codes, return ordered summaries and support a read-only validation request. Directory list and detail include team and manager names. See [bulk registration](FRONTEND_API.md#bulk-registration) and Postman folder 28.
+
+Isolated SQLite passed 14 focused tests with 193 assertions, all 132 tests with 1,870 assertions and 13 disposable HTTP checks. Rollback and reapplication with legacy profile and payslip data passed. Four concurrent workers completed eight mixed jobs with 12 consecutive codes. Postman JSON, script syntax and request generation were checked locally. The production migration completed. Existing employee records were preserved. Company mapping, code reservations, unique indexes and directory list and detail queries passed verification. Native Postman and deployed application testing remain open. Optional email invitations are deferred pending a mail delivery setup and password setup link destination.

@@ -6,6 +6,7 @@ const introductions = {
     directory:'Find a company, view its administrators, or change its access to FieldSphere.',
     accounts:'Create administrator accounts and manage who can sign in to each company.',
     analytics:'Explore company registrations and sign-in activity over time.',
+    support:'Review company tickets, reply to administrators and resolve requests.',
     audit:'Review account activity, company access changes and API results.'
 };
 el('collapseRail').onclick = () => {
@@ -20,6 +21,7 @@ el('refreshView').onclick = () => {
     if (screenName === 'accounts') loadAdmins(adminPage);
     if (screenName === 'dashboard') loadDashboard();
     if (screenName === 'analytics') loadAnalytics();
+    if (screenName === 'support') refreshSupport();
     if (screenName === 'audit') loadAudit(auditPage);
 };
 for (const button of nav) {
@@ -36,6 +38,7 @@ el('shade').onclick = el('hideMenu').onclick = () => menu(false);
 document.addEventListener('keydown', event => { if (event.key === 'Escape') menu(false); });
 function resetPlatform() {
     screenName = null;
+    clearSupport();
     clearAudit();
     resetAnalytics();
     menu(false);
@@ -69,6 +72,7 @@ function navigate(target, company = null, preserve = false) {
     if (details) loadCompany(company);
     if (target === 'dashboard') loadDashboard();
     if (target === 'analytics') loadAnalytics();
+    if (target === 'support') loadSupport(1);
     if (target === 'audit') loadAudit(1);
     if (target === 'directory') {
         if (!preserve) el('filters').reset();
@@ -100,7 +104,7 @@ async function platformTask(task, done) {
     } catch (error) {
         if (current !== revision) return;
         if ([401,403].includes(error)) return signInScreen('Session unavailable. Please sign in again.');
-        el(editor.open ? 'adminError' : 'error').textContent = error === 404 ? 'Company or admin no longer available.'
+        el(editor.open ? 'adminError' : 'error').textContent = error === 404 ? (screenName === 'support' ? 'Ticket no longer available.' : 'Company or admin no longer available.')
             : error instanceof Error && !(error instanceof TypeError) ? error.message : 'Unable to complete the request. Please try again.';
     }
 }

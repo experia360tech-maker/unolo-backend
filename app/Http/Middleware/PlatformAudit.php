@@ -26,7 +26,9 @@ class PlatformAudit
             if ($access && $ok) {
                 return $response;
             }
+            $support = $request->route('ticket') !== null;
             $event = match (true) {
+                $support => 'support_'.basename($route),
                 $login => $ok ? 'login' : 'login_failed',
                 str_ends_with($route, '/logout') => 'logout',
                 $access => 'access_change',
@@ -35,8 +37,8 @@ class PlatformAudit
                 $request->isMethod('POST') => 'admin_create',
                 default => 'admin_update',
             };
-            $company = $request->route('company') ?? $request->route('id');
-            $record = $request->route('admin');
+            $company = $support ? $request->attributes->get('support_company') : ($request->route('company') ?? $request->route('id'));
+            $record = $request->route('ticket') ?? $request->route('admin');
             if ($event === 'admin_create' && $ok) {
                 $record = $response->getData(true)['id'];
             }

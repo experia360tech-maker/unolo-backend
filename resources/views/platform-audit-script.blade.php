@@ -2,6 +2,7 @@ const eventNames = {
     login:'Sign-in', login_failed:'Failed sign-in', logout:'Sign-out', registration:'Registration',
     write:'Write', write_failed:'Failed write', admin_create:'Create admin', admin_update:'Update admin',
     password_change:'Change own password', admin_password_reset:'Reset admin password',
+    support_reply:'Reply to ticket', support_resolve:'Resolve ticket', support_reopen:'Reopen ticket',
     access_change:'Access change attempt', suspend:'Suspend company', reactivate:'Reactivate company'
 };
 const sources = {company:'Company API', platform:'Platform API', access:'Access history'};
