@@ -1072,3 +1072,107 @@ curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/loca
 curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/locations/autocomplete?q=Del"
 curl -H "Accept: application/json" -H "Authorization: Bearer $TOKEN" "$BASE/locations/reverse?latitude=19.045387&longitude=73.028891"
 ```
+
+## Super Admin module 1 — Platform authentication
+
+| Screen and action | Endpoint | Permission and fields | Outcome |
+|---|---|---|---|
+| Platform sign-in | POST /api/v1/super-admin/login | Provisioned active Super Admin. Required email and password, optional device_name up to 100 characters | 200 with token, expires_at and user. 422 invalid input or credentials. 429 after five attempts per IP per minute |
+| Platform profile | GET /api/v1/super-admin/me | Super Admin bearer token | 200 with id, name, email, role (super_admin) and is_active |
+| Sign out | POST /api/v1/super-admin/logout | Super Admin bearer token | 200 with message. Revokes only this token |
+
+Protected endpoints return 401 for missing, expired or revoked tokens and 403 for disabled accounts or company tokens. Sessions expire after eight hours.
+
+```bash
+base=http://127.0.0.1:8000/api/v1/super-admin
+curl -sS -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  -d '{"email":"platform@example.test","password":"disposable-only"}' "$base/login"
+# Set TOKEN to the returned token.
+curl -sS -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" "$base/me"
+curl -sS -X POST -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" "$base/logout"
+```
+
+## Super Admin module 2 — Companies
+
+All actions require an active Super Admin bearer token. Missing or expired sessions return 401. Company accounts and disabled operators receive 403.
+
+| Screen and action | Endpoint | Fields | Outcomes |
+|---|---|---|---|
+| Companies, search | GET /api/v1/super-admin/companies | Optional search (partial company name or exact admin email), status (active or suspended), page from 1 | 200 with data, total, current_page and last_page. Up to 20 companies per page with id, name, created_at, status, accounts_count and admins_count |
+| Company details | GET /api/v1/super-admin/companies/{id} | Company ID | 200 with company fields, admins and up to 10 latest changes including actor, reason, status and created_at. Legacy registration dates may be null |
+| Confirm access change | PATCH /api/v1/super-admin/companies/{id}/status | Required status and reason (1–300 characters) | 200 updated details. Suspension revokes company API tokens. Reactivation requires fresh API login. 409 if unchanged |
+
+Unknown IDs return 404. Invalid filters or body fields return 422.
+
+```bash
+base=http://127.0.0.1:8000/api/v1/super-admin/companies
+curl -sS -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" "$base?status=active&page=1"
+curl -sS -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" "$base/$ID"
+# Use a disposable company for both writes.
+curl -sS -X PATCH -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"status":"suspended","reason":"Account review"}' "$base/$ID/status"
+curl -sS -X PATCH -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"status":"active","reason":"Review completed"}' "$base/$ID/status"
+```
+
+## Super Admin module 3 — Dashboard and company admins
+
+Active Super Admin bearer token required. Missing authentication returns 401, other accounts 403, unknown company or mismatched admin 404 and invalid fields 422.
+
+| Screen and action | Endpoint | Fields and outcome |
+|---|---|---|
+| Dashboard | GET /api/v1/super-admin/dashboard | 200 with companies, suspended, admins, disabled and five most recent companies in recent |
+| Company admins, search | GET /api/v1/super-admin/company-admins | Optional search (name, email or company), company_id, status (enabled or disabled), page. 200 with 20 per page including id, company_id, name, email, is_active, company and company_status |
+| Add admin | POST /api/v1/super-admin/companies/{company}/admins | Required name, unique email, password (minimum 12 characters, maximum 72 bytes) and password_confirmation. 201 with id, company_id, name, email and is_active |
+| Edit admin, reset password or change access | PATCH /api/v1/super-admin/companies/{company}/admins/{admin} | Send changed fields only. Same fields as creation plus is_active (boolean). 200 updated account. Email, password and access changes revoke API tokens. 409 if disabling the last enabled admin or an admin with direct reports |
+
+```bash
+base=http://127.0.0.1:8000/api/v1/super-admin
+curl -sS -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" "$base/dashboard"
+curl -sS -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" "$base/company-admins?company_id=$ID"
+# Disposable test database only
+curl -sS -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"name":"Test","email":"sample@example.test","password":"example-only","password_confirmation":"example-only"}' "$base/companies/$ID/admins"
+curl -sS -X PATCH -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"is_active":false}' "$base/companies/$ID/admins/$ADMIN_ID"
+```
+
+## Super Admin module 4 — Analytics
+
+| Screen and action | Endpoint | Permission and fields | Outcome |
+|---|---|---|---|
+| Analytics, select a reporting period | GET /api/v1/super-admin/analytics | Active Super Admin bearer token. Optional days of 7, 30 (default) or 90 | 200 with from, to, timezone, totals, daily and top_companies. 401 missing authentication, 403 forbidden, 422 invalid period |
+| Daily activity, select metric or export CSV | Same response | daily contains date, registrations, logins and failed | One row per UTC date including today. Failed sign-ins cover known company accounts only |
+| Company ranking, open details | GET /api/v1/super-admin/companies/{id} | Active Super Admin. Use id from top_companies | 200 company details or 404 |
+
+```bash
+curl -sS -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" \
+  'http://127.0.0.1:8000/api/v1/super-admin/analytics?days=30'
+```
+
+## Super Admin module 6 — Activity and audit logs
+
+| Screen and action | Endpoint | Permissions and fields | Outcomes |
+|---|---|---|---|
+| Activity and audit logs, search | GET /api/v1/super-admin/audit-logs | Active Super Admin. Optional source (company, platform, access), outcome (success, failure), company_id, actor_id, event, search (actor, company or resource), from and to (inclusive UTC YYYY-MM-DD), page | 200 with up to 25 newest entries per page, total and last_page. 422 invalid filters |
+| Event details | GET /api/v1/super-admin/audit-logs/{source}/{id} | Active Super Admin. Use both source and id from the row | 200 with actor, company, resource, method, route template, record_id, http_status and created_at. Access changes include reason. Company events include result_ids and result_status. 404 missing entry |
+
+Both endpoints return 401 without authentication and 403 without platform permission. Event values include login, login_failed, logout, registration, write, write_failed, admin_create, admin_update, access_change, suspend and reactivate.
+
+```bash
+base=http://127.0.0.1:8000/api/v1/super-admin/audit-logs
+curl -sS -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" "$base?page=1"
+curl -sS -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" "$base/$SOURCE/$ID"
+```
+
+## Super Admin password management
+
+| Screen and action | Endpoint | Permission and fields | Outcome |
+|---|---|---|---|
+| Profile → Change password | PATCH /api/v1/super-admin/password | Active Super Admin. Required current_password, password and password_confirmation. New password must differ, minimum 12 characters, maximum 72 bytes | 200 with message. All platform tokens for this account are revoked. Sign in again. 429 after five attempts per minute |
+| Company admins → select admin → Reset password → enter and confirm the password → Reset password | PATCH /api/v1/super-admin/companies/{company}/admins/{admin} | Active Super Admin. Required password and password_confirmation for a reset, minimum 12 characters, maximum 72 bytes | 200 updated admin. Target API tokens revoked. 404 for wrong company or non-admin |
+
+Both actions return 401 for missing authentication, 403 for unauthorized users and 422 for invalid input.
+
+```bash
+# Disposable accounts only. Sign in again after changing your own password.
+base=http://127.0.0.1:8000/api/v1/super-admin
+curl -sS -X PATCH -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"password":"company-replaced","password_confirmation":"company-replaced"}' "$base/companies/$ID/admins/$ADMIN_ID"
+curl -sS -X PATCH -H 'Accept: application/json' -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"current_password":"platform-replaced","password":"second-example","password_confirmation":"second-example"}' "$base/password"
+```

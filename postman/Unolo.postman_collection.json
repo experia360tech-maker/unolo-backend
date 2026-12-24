@@ -2,7 +2,7 @@
   "info": {
     "name": "Unolo Backend • API v1",
     "_postman_id": "9cbf72ae-bdeb-4f69-8ea9-d62c48ed2491",
-    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–20 are examples to send individually. See postman/README.md.",
+    "description": "Select Unolo Local. Start with 00. Default runner signs in and checks the API. Set runDemo to true only on a fresh disposable seeded database. It creates users and changes company policy. Folders 09–26 are examples to send individually. See postman/README.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "event": [
@@ -10529,6 +10529,501 @@
               "raw": "{\n  \"name\": \"Plan S Business Park\",\n  \"address\": \"Opposite DY Patil Stadium, Nerul, Navi Mumbai\",\n  \"latitude\": \"{{locationLatitude}}\",\n  \"longitude\": \"{{locationLongitude}}\",\n  \"radius_m\": 50,\n  \"site_type\": \"office\"\n}"
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "21 • Super Admin authentication (manual)",
+      "item": [
+        {
+          "name": "Super Admin login",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.unset(\"superAdminToken\");",
+                  "pm.variables.set(\"platformLoginBody\", JSON.stringify({email: pm.environment.get(\"superAdminEmail\"), password: pm.environment.get(\"superAdminPassword\"), device_name: \"Postman\"}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.environment.set(\"superAdminToken\", pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/super-admin/login",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{platformLoginBody}}"
+            }
+          }
+        },
+        {
+          "name": "Super Admin me",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/me",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Super Admin logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.environment.unset(\"superAdminToken\");"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/super-admin/logout",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "22 • Super Admin companies (manual)",
+      "item": [
+        {
+          "name": "Search companies",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/companies?search={{platformCompanySearch}}&status={{platformCompanyStatus}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Company details",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/companies/{{platformCompanyId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Change access (manual)",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/super-admin/companies/{{platformCompanyId}}/status",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{platformChange}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"platformChange\", JSON.stringify({status: pm.environment.get(\"platformCompanyStatus\"), reason: pm.environment.get(\"platformChangeReason\")}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "23 • Company admins (manual)",
+      "item": [
+        {
+          "name": "Dashboard",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/dashboard",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Company admins",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/company-admins",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": []
+        },
+        {
+          "name": "Create company admin",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/super-admin/companies/{{platformCompanyId}}/admins",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{adminPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const get = key => pm.environment.get(\"platformAdmin\"+key);",
+                  "pm.variables.set(\"adminPayload\", JSON.stringify({name:get(\"Name\"),email:get(\"Email\"),password:get(\"Password\"),password_confirmation:get(\"Password\")}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change admin access",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/super-admin/companies/{{platformCompanyId}}/admins/{{platformAdminId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{adminPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const get = key => pm.environment.get(\"platformAdmin\"+key);",
+                  "if (![\"true\",\"false\"].includes(get(\"Enabled\"))) throw new Error(\"Set platformAdminEnabled to true or false\");",
+                  "pm.variables.set(\"adminPayload\", JSON.stringify({is_active:get(\"Enabled\")===\"true\"}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "24 • Platform analytics (manual)",
+      "item": [
+        {
+          "name": "Daily platform analytics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/analytics?days={{platformAnalyticsDays}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "25 • Platform audit logs (manual)",
+      "item": [
+        {
+          "name": "Activity and audit logs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/audit-logs",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Audit entry",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/super-admin/audit-logs/{{platformAuditSource}}/{{platformAuditId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "26 • Passwords (manual writes)",
+      "item": [
+        {
+          "name": "Change own Super Admin password",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/super-admin/password",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{passwordPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password=pm.environment.get(\"platformNewPassword\");",
+                  "const data={password,password_confirmation:password};",
+                  "data.current_password=pm.environment.get(\"platformCurrentPassword\");",
+                  "pm.variables.set(\"passwordPayload\",JSON.stringify(data));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if(pm.response.code===200) pm.environment.unset(\"superAdminToken\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reset company admin password",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/super-admin/companies/{{platformCompanyId}}/admins/{{platformAdminId}}",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{superAdminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{passwordPayload}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password=pm.environment.get(\"companyAdminNewPassword\");",
+                  "const data={password,password_confirmation:password};",
+                  "pm.variables.set(\"passwordPayload\",JSON.stringify(data));"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

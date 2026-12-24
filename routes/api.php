@@ -34,9 +34,35 @@ use App\Http\Controllers\Api\TravelController;
 use App\Http\Middleware\ActiveAccount;
 use App\Http\Middleware\AuditActivity;
 use App\Http\Middleware\ModuleAccess;
+use App\Http\Controllers\Api\PlatformAnalyticsController;
+use App\Http\Controllers\Api\CompanyAdminController;
+use App\Http\Controllers\Api\SuperAdminAuthController;
+use App\Http\Controllers\Api\SuperAdminCompanyController;
+use App\Http\Middleware\RequireSuperAdmin;
+use App\Http\Middleware\PlatformAudit;
+use App\Http\Controllers\Api\PlatformAuditController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
+    Route::prefix('super-admin')->controller(SuperAdminAuthController::class)->group(function () {
+        Route::post('login', 'login')->middleware(['throttle:super-admin-login', PlatformAudit::class]);
+        Route::middleware(['auth:sanctum', RequireSuperAdmin::class, PlatformAudit::class])->group(function () {
+            Route::get('audit-logs', [PlatformAuditController::class, 'index']);
+            Route::get('audit-logs/{source}/{id}', [PlatformAuditController::class, 'show'])->whereIn('source', ['company', 'platform', 'access'])->whereNumber('id');
+            Route::get('analytics', [PlatformAnalyticsController::class, '__invoke']);
+            Route::get('dashboard', [CompanyAdminController::class, 'dashboard']);
+            Route::get('company-admins', [CompanyAdminController::class, 'index']);
+            Route::post('companies/{company}/admins', [CompanyAdminController::class, 'save'])->whereNumber('company');
+            Route::patch('companies/{company}/admins/{admin}', [CompanyAdminController::class, 'save'])->whereNumber(['company', 'admin']);
+            Route::get('companies', [SuperAdminCompanyController::class, 'index']);
+            Route::get('companies/{id}', [SuperAdminCompanyController::class, 'show'])->whereNumber('id');
+            Route::patch('companies/{id}/status', [SuperAdminCompanyController::class, 'status'])->whereNumber('id');
+            Route::patch('password', 'changePassword')->middleware('throttle:platform-password');
+            Route::get('me', 'me');
+            Route::post('logout', 'logout');
+        });
+    });
+
     Route::get('health', HealthController::class);
     Route::post('companies/register', [OrganizationController::class, 'register'])
         ->middleware(['throttle:company-registration', AuditActivity::class]);

@@ -35,3 +35,5 @@ Route::middleware(['auth', ActiveAccount::class])->group(function () {
 
     Route::resource('employees', EmployeeController::class)->except('show')->middleware('can:manage-directory');
 });
+
+Route::view('/super-admin', 'super-admin')->name('super-admin');

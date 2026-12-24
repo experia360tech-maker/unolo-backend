@@ -29,7 +29,7 @@ services:
       - key: DB_PASSWORD
         sync: false
       - key: MYSQL_ATTR_SSL_CA
-  value: certs/tidb.pem
+        value: certs/tidb.pem
       - key: SESSION_DRIVER
         value: file
       - key: SESSION_SECURE_COOKIE

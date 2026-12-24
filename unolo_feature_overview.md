@@ -363,3 +363,31 @@ Company geofences now support optional addresses. Reverse checks sites and visib
 ### TiDB locking compatibility — pending deployment and acceptance
 
 Replaced shared locks in tracking, leave, expense and sales transactions. SQLite passed 24 focused tests (383 assertions) and 96 full tests (1,343 assertions). Local authenticated Laravel requests against TiDB returned 201 for check-in and location submission and 200 for latest and live. Both reads matched the submitted coordinates, ID and entry event. The disposable transaction was rolled back and cleanup verified. Separate SQLite cURL requests confirmed committed readback. Render verification, TiDB concurrency testing and live checks of the three other workflows remain open.
+
+## Super Admin module 1 — Awaiting user acceptance (2026-12-24)
+
+Platform operator provisioning, login, profile and logout are implemented. Company and platform access are separate. Five focused tests passed (42 assertions). Full isolated SQLite suite passed (101 tests, 1,385 assertions). Disposable SQLite HTTP checks passed for login, profile (200), logout (200) and token reuse (401). Production MySQL migration, user testing and Postman execution remain open. Company management awaits acceptance of module 1.
+
+Module 1 UI follow-up — Laravel Blade console at /super-admin. Chrome checked desktop and mobile rendering, invalid credentials, sign-in, profile restoration and logout using disposable SQLite data. Full suite passed (102 tests, 1,391 assertions). Production setup and user acceptance remain pending.
+
+## Super Admin module 2 — Awaiting user acceptance (2026-12-24)
+
+Module 1 provisioning completed and the user requested the next module. Company search, status filters, details, admin contacts, access history and suspension/reactivation are available in Laravel. Four focused tests passed (49 assertions). Full isolated SQLite suite passed (106 tests, 1,440 assertions). Local cURL verified listing, detail, 404 and both transitions. Chrome verified the directory at desktop and mobile sizes and changed access on disposable data. Production MySQL migration completed with three active companies and successful directory and detail reads. No production status changes tested. Postman execution and user acceptance remain open. Wait before starting company admin management.
+
+## Super Admin module 3 — Awaiting user acceptance
+
+The user requested company admin management and dashboard navigation after module 2. Implemented a responsive sidebar and top header, live summary, company admin search, creation, editing, password changes and status controls. Four focused SQLite tests passed (44 assertions). Full suite passed (110 tests, 1,484 assertions). Disposable cURL checks returned 200 for dashboard, directory and deactivation and 201 for creation. Chrome checked desktop and mobile layout, creation, deactivation, company filtering, session restoration and logout. No production accounts modified. Manual Postman execution and user acceptance remain open.
+
+## Super Admin module 4 — Awaiting user acceptance
+
+Module 3 accepted. Added platform analytics with UTC date presets, interactive daily series, company ranking and daily CSV export. Three focused tests passed (25 assertions). Full isolated SQLite suite passed (113 tests, 1,509 assertions). Disposable cURL checks passed for all three periods and invalid input. Chrome checked desktop and mobile layouts, metric switching, company details and generated CSV contents (91 lines including header for 90 days). No production changes. Postman execution and user acceptance remain open.
+
+## Super Admin module 6 — Activity and audit logs, awaiting user acceptance
+
+Module 4 accepted. Subscription and plan management removed from scope by user request. Added searchable platform and company activity, access history and read-only event details. Three focused tests passed (40 assertions). Full SQLite suite passed (116 tests, 1,549 assertions). Local cURL verified list, details, 404 and 422. Chrome checked desktop and mobile layouts, event filtering, details and reset. Production migration applied. MySQL feed and detail reads returned 200 with 374 entries at verification. Earlier application logs were not imported. Postman execution and user acceptance remain open.
+
+## Password management — Awaiting user acceptance
+
+Added authenticated Super Admin password change, trusted CLI recovery and an explicit company admin reset action. Four focused tests passed (32 assertions), full isolated SQLite suite passed (120 tests, 1,581 assertions). Disposable Chrome and cURL checks confirmed both changes, sign-out, rejection of the old token and sign-in with the updated credentials. No production passwords changed. Manual Postman testing and user acceptance remain open.
+
+Password UI follow-up — Added independent visibility controls to all six console password inputs and separated company admin password reset from profile editing. Chrome checks on disposable accounts covered toggling, masking on return, exclusion of unsaved profile changes, reset, sign-out and sign-in. Full SQLite suite passed (120 tests, 1,581 assertions). Desktop and mobile layouts inspected.

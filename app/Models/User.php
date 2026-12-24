@@ -28,6 +28,18 @@ class User extends Authenticatable
         });
     }
 
+    public function hasCompanyAccess(): bool
+    {
+        if (! $this->is_active || ! $this->company_id) {
+            return false;
+        }
+
+        $company = DB::table('companies')->find($this->company_id);
+
+        // Keep tenant login available while the additive migration rolls out.
+        return $company && ($company->status ?? 'active') === 'active';
+    }
+
     public function scopeReportable($query)
     {
         return $query->where(fn ($q) => $q->where('role', '!=', 'admin')->orWhereHas('employee'));

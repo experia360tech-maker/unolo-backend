@@ -18,7 +18,7 @@
 
 ## Coverage
 
-198 requests cover all 142 registered API routes, including both PUT and PATCH where supported.
+217 requests for 157 registered API routes, including both PUT and PATCH where supported.
 
 | Folder | Contents |
 | --- | --- |
@@ -86,3 +86,27 @@ After login, send Search, Autocomplete or Reverse individually. Set locationQuer
 ### 20 • Sample office (manual write)
 
 In a disposable company only, send Register sample office as admin once, then Reverse in folder 19 with the same coordinates. Expect 201 then 200 with source geofence and distance_m 0. Delete the test geofence using its returned ID. The sample pin and radius are illustrative. A matching geofence or visible client bypasses Geoapify.
+
+## 21 • Super Admin authentication (manual)
+
+Use an isolated database with a [provisioned platform account](../BACKEND_DOCUMENTATION.md#super-admin-module-1--platform-authentication). Set superAdminEmail and superAdminPassword locally. Send login, me and logout in order. Login stores superAdminToken and logout clears it. Keep these values private. The default and demo runners stop before this folder.
+
+## 22 • Super Admin companies (manual)
+
+Sign in with folder 21 first. Search by optional platformCompanySearch (name or exact admin email) and platformCompanyStatus (active or suspended). Set platformCompanyId from the results and send Company details. On disposable data only, set platformCompanyStatus to suspended and enter platformChangeReason before sending Change access individually. This revokes company tokens. Repeat with active and a new reason to restore access. Sign out with folder 21. Both runners stop before folder 22.
+
+## 23 • Company admins (manual)
+
+Sign in with folder 21. Send Dashboard and Company admins individually. For a disposable company set platformCompanyId, platformAdminName, platformAdminEmail and platformAdminPassword locally. Send Create company admin. Copy the returned id to platformAdminId and set platformAdminEnabled to the text false or true before sending Change admin access. Disabling revokes API tokens. Clear local credentials and sign out with folder 21. Default and demo runners stop before this folder.
+
+## 24 • Platform analytics (manual)
+
+Use folder 21 to sign in as a Super Admin. Set platformAnalyticsDays to 7, 30 or 90 and send Daily platform analytics. Check daily row count and UTC date range. Sign out with folder 21. This read is outside both runners.
+
+## 25 • Platform audit logs (manual)
+
+Sign in via folder 21. Send Activity and audit logs. Copy source and id from the same result into platformAuditSource and platformAuditId before sending Audit entry. Both requests are read-only and outside the default and demo runners. Sign out using folder 21.
+
+## 26 • Passwords (manual writes)
+
+Use disposable accounts only and send one request individually after folder 21 login. For your own password set platformCurrentPassword and platformNewPassword locally. Success invalidates all your platform tokens. Update your local login password and sign in again. For company admin reset set platformCompanyId, platformAdminId and companyAdminNewPassword. Clear local secrets after testing. Both runners stop before this folder.

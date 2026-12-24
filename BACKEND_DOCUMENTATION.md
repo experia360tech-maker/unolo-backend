@@ -233,3 +233,54 @@ Unmatched reverse lookups keep one Geoapify match and expose its distance in met
 ## TiDB transaction locks
 
 The configured TiDB cluster rejects LOCK IN SHARE MODE. Tracking locks company geofences in ID order with FOR UPDATE before processing stays. Leave and expense submissions lock the company before the user. Order creation locks the selected product query in product ID order. Keep these reads inside their transactions. Concurrent submissions for the same company or products may wait for each other. API payloads and schema are unchanged.
+
+## Super Admin module 1 — Platform authentication
+
+On the intended database, apply the migration and provision a dedicated account from a trusted shell. Replace the sample identity. The command prompts twice for a password (12–72 bytes) and rejects duplicate platform emails.
+
+```bash
+php artisan migrate --path=database/migrations/2026_12_24_100000_create_super_admins.php
+php artisan super-admin:create platform@example.test "Platform Operator"
+```
+
+The super_admins table has no company membership. Public registration and company roles cannot grant platform access. Sanctum tokens carry the platform ability and expire in eight hours. RequireSuperAdmin checks account type, active status and ability. ActiveAccount requires a company for tenant APIs. Logout deletes only the current token. Disabling a platform account blocks access while disabled. Revoke its tokens before reactivation to terminate existing sessions permanently. Login outcomes and logout go to application logs without request bodies. The login limit is five requests per minute per source IP as seen by Laravel. A shared proxy may share that limit.
+
+See [API examples](FRONTEND_API.md#super-admin-module-1--platform-authentication) and manual Postman folder 21. Run `vendor/bin/phpunit --filter SuperAdminTest` against the project's isolated SQLite configuration. The production migration and first account provisioning are complete.
+
+### Laravel Super Admin console
+
+Open `/super-admin` on the Laravel host. The standalone Blade page uses same-origin platform APIs and requires no Vite build. Apply the platform migration and provision an account before signing in. The bearer token and expiry live in browser session storage. Reloading checks the profile with the API. Sign out to revoke the token before leaving a shared computer. Closing the tab alone does not revoke the server token.
+
+## Super Admin module 2 — Company access
+
+Apply 2026_12_24_110000_company_access.php after the Super Admin migration. Existing and newly registered companies default to active. The console at /super-admin uses the [company endpoints](FRONTEND_API.md#super-admin-module-2--companies). Counts include disabled accounts. Search uses SQL LIKE for company names and exact equality for admin emails.
+
+Each transition locks the company row, writes the operator ID and reason to company_access_changes and revokes tenant Sanctum tokens on suspension in one transaction. Company logins and protected web and API requests check company access. Existing web sessions are blocked during suspension and may resume after reactivation. Individual account flags remain unchanged. Background jobs are outside this access check. No company deletion or change to public registration. Rolling back this migration removes access history and suspension state.
+
+Run `vendor/bin/phpunit --filter SuperAdminCompanyTest` and use manual Postman folder 22 on disposable records.
+
+## Super Admin module 3 — Company admin management
+
+The Laravel console opens Dashboard after sign-in or refresh. The sidebar links to Companies and Company admins. The top profile menu shows session expiry. Selecting Manage admins on a company limits results and new accounts to that company. Select Company admins in navigation to clear the company filter.
+
+The [API guide](FRONTEND_API.md#super-admin-module-3--dashboard-and-company-admins) covers the four endpoints. Admin counts include suspended companies. Enabled refers to the user flag. Company suspension still blocks access. Administration uses existing user records and requires no new migration. The server fixes the role and company, locks the company for writes, preserves at least one enabled admin on deactivation, checks direct reports and updates existing employee profiles. New admins have no employee profile. Application logs record operator, target and action without credential values. API token revocation does not invalidate existing Laravel web sessions. Disabled users are blocked by the active account middleware. Password changes are direct, with no automatic email.
+
+Run `vendor/bin/phpunit --filter CompanyAdminTest` on isolated SQLite. Postman folder 23 is manual.
+
+## Super Admin module 4 — Platform analytics
+
+The [analytics API](FRONTEND_API.md#super-admin-module-4--analytics) uses UTC calendar days including the current partial day. Registration counts use companies.created_at and omit undated legacy companies. Company API login and login_failed events come from audit_logs. Unknown emails, web sessions and platform logins are excluded. Missing historical audit events cannot be reconstructed. Daily gaps are zero-filled. Companies with logins counts distinct companies across the period. The top five are ranked by successful logins with company ID as the tie breaker. Users counts distinct successful actors within each company. The console exports the daily series only. No migration or scheduled job required.
+
+Run `vendor/bin/phpunit --filter PlatformAnalyticsTest` and manual Postman folder 24.
+
+## Super Admin module 6 — Activity and audit logs
+
+Apply 2026_12_24_120000_platform_audit_logs.php after the company access migration. The [read-only feed](FRONTEND_API.md#super-admin-module-6--activity-and-audit-logs) merges company API audit_logs, successful company_access_changes and new platform_audit_logs. The pair (source, id) identifies an entry. Actor and company names are current lookups. Company actor IDs refer to users. Access and platform actor IDs refer to Super Admins. The feed uses UTC timestamps and treats HTTP 2xx as success.
+
+The platform middleware records login attempts reaching the controller, logout, admin creation and edits, and failed access changes after authorization. Successful access changes already have transactional history. Other platform logging is best effort and logs insertion failures. Read requests, requests blocked before the middleware, web sessions and historical application log files are outside the feed. No request bodies, passwords or tokens are copied. Access reasons are visible to platform operators. Avoid secrets in reasons. No edit or delete endpoints are provided.
+
+Run `vendor/bin/phpunit --filter PlatformAuditTest` and use Postman folder 25 manually.
+
+## Super Admin password recovery
+
+See [password management](FRONTEND_API.md#super-admin-password-management) for authenticated changes. For forgotten passwords run `php artisan super-admin:reset-password operator@example.test` from a trusted server shell, substituting the actual platform email. Both prompts are hidden. The command preserves disabled status and revokes the selected account’s tokens. No public recovery endpoint or email delivery. CLI recovery logs the account ID to the application log. HTTP changes appear as password_change and admin_password_reset in platform audit logs. A company admin password reset invalidates that account’s API tokens. Existing Laravel company web sessions can remain active. No migration required.

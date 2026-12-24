@@ -15,6 +15,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        RateLimiter::for('platform-password', fn (Request $request) => Limit::perMinute(5)->by('platform-password:'.($request->user()?->id ?? $request->ip())));
+        RateLimiter::for('super-admin-login', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
         RateLimiter::for('company-registration', fn (Request $request) => Limit::perMinute(5)->by($request->ip()));
 
         Gate::define('view-inventory', fn (User $user) => in_array($user->role, ['admin', 'manager'], true));

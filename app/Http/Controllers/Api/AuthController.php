@@ -15,7 +15,7 @@ class AuthController extends Controller
         $data = $request->validate(['email' => 'required|email', 'password' => 'required|string', 'device_name' => 'nullable|string|max:100']);
         $user = User::where('email', $data['email'])->first();
         $request->attributes->set('login_account', $user);
-        if (! $user?->is_active || ! Hash::check($data['password'], $user->password)) {
+        if (! $user?->hasCompanyAccess() || ! Hash::check($data['password'], $user->password)) {
             throw ValidationException::withMessages(['email' => ['The supplied credentials are invalid.']]);
         }
 
